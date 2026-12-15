@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <link rel="icon" type="image/svg+xml" href="/icon.svg?v=1">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg?v=2">
   <link rel="stylesheet" href="/styles.css?v=47">
-  <link rel="stylesheet" href="/themes.css?v=2">
+  <link rel="stylesheet" href="/themes.css?v=5">
   <title>NAS Wallboard</title>
 </head>
 <body>
@@ -175,9 +175,90 @@
 <symbol id="smallSun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="url(#sol)"/><path stroke="#ffd474" stroke-width="1.6" stroke-linecap="round" d="M12 1v2M1 12h2M21 12h2M12 21v2M4.2 4.2l1.5 1.5M18.3 18.3l1.5 1.5M4.2 19.8l1.5-1.5M18.3 5.7l1.5-1.5"/></symbol>
 <symbol id="icon-power" viewBox="0 0 24 24"><path d="M14 2L4 14h7l-1 8 10-13h-7Z"/></symbol>
 <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M12 3V21M5 14l7 7 7-7"/></symbol>
-<linearGradient id="tint" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#99e9ff" stop-opacity=".36"/><stop offset="1" stop-color="#99e9ff" stop-opacity="0"/></linearGradient>
+<!-- Static artwork shared by the borderless desktop's current, hourly and daily views. -->
+<radialGradient id="lightGlow"><stop stop-color="#ffbd41" stop-opacity=".82"/><stop offset=".5" stop-color="#ffbd41" stop-opacity=".27"/><stop offset="1" stop-color="#ffbd41" stop-opacity="0"/></radialGradient>
+<radialGradient id="lightGold" cx=".36" cy=".22" r=".83"><stop stop-color="#fffde4"/><stop offset=".25" stop-color="#fff194"/><stop offset=".5" stop-color="#ffce39"/><stop offset=".75" stop-color="#ff9320"/><stop offset="1" stop-color="#ed6a0b"/></radialGradient>
+<radialGradient id="lightPearl" cx=".29" cy=".23" r=".86"><stop stop-color="#fff"/><stop offset=".3" stop-color="#edf6ff"/><stop offset=".56" stop-color="#b1cafa"/><stop offset=".83" stop-color="#8195e4"/><stop offset="1" stop-color="#6e71c7"/></radialGradient>
+<radialGradient id="lightSheen"><stop stop-color="#fff" stop-opacity=".58"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<linearGradient id="lightSunrise" x2="0" y2="1"><stop stop-color="#fff9eb"/><stop offset=".45" stop-color="#fff4b8"/><stop offset="1" stop-color="#ffa441"/></linearGradient>
+<linearGradient id="lightSunset" x2="0" y2="1"><stop stop-color="#fff3b0"/><stop offset=".45" stop-color="#ffb65c"/><stop offset="1" stop-color="#fa536b"/></linearGradient>
+<linearGradient id="lightRidge" x2="0" y2="1"><stop stop-color="#ffddd6"/><stop offset=".45" stop-color="#c59fc9"/><stop offset="1" stop-color="#58609e"/></linearGradient>
+<linearGradient id="lightWater"><stop stop-color="#ffb378" stop-opacity="0"/><stop offset=".28" stop-color="#ffbe72"/><stop offset=".5" stop-color="#ffffcf"/><stop offset=".72" stop-color="#ffb670"/><stop offset="1" stop-color="#ff7a66" stop-opacity="0"/></linearGradient>
+<g id="lightSun">
+  <ellipse cx="60" cy="42" rx="51" ry="42" fill="url(#lightGlow)" opacity=".65"/>
+  <circle cx="60" cy="42" r="24.5" fill="url(#lightGold)"/>
+  <circle cx="53" cy="30" r="14" fill="url(#lightSheen)"/>
+  <path d="M38 33a24 24 0 0 1 31-13" fill="none" stroke="#fffcc4" stroke-width="1.3"/>
+</g>
+<g id="lightDay">
+  <use href="#lightSun"/>
+  <path d="M60 4v7m0 62v7M22 42h7m62 0h7M41 9l3 6m32 54 3 6M27 23l6 3m54 32 6 3M41 75l3-6m32-54 3-6M27 61l6-3m54-32 6-3" stroke="#ffcb54" stroke-width="4" stroke-linecap="round"/>
+</g>
+<g id="lightDawn">
+  <ellipse cx="60" cy="44" rx="62" ry="44" fill="url(#lightGlow)"/>
+  <path d="M60 6v9M47 10l2 7M35 16l5 6M25 27l7 4M20 40l7 1M73 10l-2 7M85 16l-5 6M95 27l-7 4M100 40l-7 1" stroke="#ffe095" stroke-linecap="round" stroke-width="2.7"/>
+  <path d="M33 56A28 28 0 1 1 87 56Z" fill="url(#lightSunrise)"/>
+  <path d="M6 61L23 50L36 57L56 43L72 52L90 42L115 60Z" fill="url(#lightRidge)"/>
+  <path d="M6 61L23 50L36 57L56 43L72 52L90 42L115 60L94 50L87 52L91 45L73 57L57 46L60 51L52 49L37 61L23 54Z" fill="#fff0dd"/>
+  <path d="M4 60L29 52L50 61L67 59L83 52L112 61L95 65H23Z" fill="url(#lightPearl)"/>
+  <path d="M5 64H115M22 70H86M53 75H94" stroke="url(#lightWater)" stroke-width="2.3"/>
+  <ellipse cx="63" cy="64" rx="39" ry="6" fill="url(#lightSheen)"/>
+</g>
+<g id="lightDusk">
+  <ellipse cx="60" cy="44" rx="62" ry="40" fill="url(#lightGlow)" opacity=".72"/>
+  <path d="M32 52A28 28 0 1 1 88 52Z" fill="url(#lightSunset)"/>
+  <path d="M10 38H45M76 29H116M26 45H65M77 43H108M12 25H35" stroke="url(#lightWater)" stroke-width="2.4" opacity=".63"/>
+  <ellipse cx="60" cy="52" rx="41" ry="4" fill="url(#lightSheen)"/>
+  <path d="M3 52H117M9 57H86M75 57H114M18 62H93M42 67H82M51 72H70M56 77H64" stroke="url(#lightWater)" stroke-width="2.7"/>
+  <path d="M6 67H32M82 71H110M27 74H45M84 62H107" stroke="url(#lightWater)" stroke-width="1.5" opacity=".75"/>
+</g>
+<g id="lightStars" fill="#fff5d7">
+  <path d="M80 14Q81 23 88 24Q81 25 80 34Q79 25 72 24Q79 23 80 14M99 32Q99 37 103 37Q99 37 99 42Q99 37 95 37Q99 37 99 32M18 40Q18 45 22 45Q18 45 18 50Q18 45 14 45Q18 45 18 40"/>
+  <circle cx="30" cy="12" r=".8"/><circle cx="87" cy="11" r="1"/><circle cx="69" cy="37" r="1.2"/><circle cx="111" cy="23" r=".7"/><circle cx="19" cy="63" r=".9"/><circle cx="105" cy="58" r="1.2"/><circle cx="10" cy="29" r=".6"/>
+</g>
+<path id="lightMoon" d="M58 8C36 10 23 29 29 51C35 74 66 86 86 64Q91 58 92 51C63 60 42 32 58 8Z" fill="url(#lightPearl)" stroke="#e8f1ff" stroke-width="1.2"/>
+<g id="lightNight"><use href="#lightStars"/><use href="#lightMoon"/></g>
+<linearGradient id="lightCloudDay" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#d3e8ff"/><stop offset="1" stop-color="#8faed3"/></linearGradient>
+<linearGradient id="lightCloudNight" x2="0" y2="1"><stop stop-color="#d9e6ff"/><stop offset=".6" stop-color="#8496d2"/><stop offset="1" stop-color="#4a518d"/></linearGradient>
+<linearGradient id="lightCloudWet" x2="0" y2="1"><stop stop-color="#effaff"/><stop offset=".56" stop-color="#9ec5e7"/><stop offset="1" stop-color="#5076b4"/></linearGradient>
+<linearGradient id="lightCloudStorm" x2="0" y2="1"><stop stop-color="#c9caff"/><stop offset=".55" stop-color="#8383ce"/><stop offset="1" stop-color="#383b80"/></linearGradient>
+<radialGradient id="lightPuff" cx=".35" cy=".15" r=".91"><stop stop-color="#fff" stop-opacity=".84"/><stop offset=".52" stop-color="#e2efff" stop-opacity=".26"/><stop offset="1" stop-color="#5274b9" stop-opacity="0"/></radialGradient>
+<linearGradient id="lightDrop" x2="0" y2="1"><stop stop-color="#eeffff"/><stop offset=".55" stop-color="#76e7ff"/><stop offset="1" stop-color="#0d95ff"/></linearGradient>
+<path id="lightCloudShape" d="M22 57C11 57 4 49 4 39C4 30 10 23 19 21C22 13 31 9 40 11C45 4 52 1 60 1C73 1 83 10 85 23C94 24 101 31 101 40C101 50 93 57 83 57Z"/>
+<clipPath id="lightCloudClip"><use href="#lightCloudShape"/></clipPath>
+<g id="lightCloud">
+  <use href="#lightCloudShape"/>
+  <g clip-path="url(#lightCloudClip)" fill="url(#lightPuff)">
+    <circle cx="60" cy="27" r="26"/><circle cx="33" cy="28" r="17"/>
+    <circle cx="21" cy="39" r="18"/><circle cx="84" cy="40" r="17"/>
+  </g>
+</g>
+<g id="lightCloudy"><use href="#lightSun" transform="translate(34 -7) scale(.85)"/><use href="#lightCloud" transform="translate(6 22) scale(.94)" fill="url(#lightCloudDay)"/></g>
+<g id="lightCloudyNight"><use href="#lightStars"/><use href="#lightMoon" transform="translate(43 -1) scale(.68)"/><use href="#lightCloud" transform="translate(6 22) scale(.94)" fill="url(#lightCloudNight)"/></g>
+<g id="lightLayers"><use href="#lightCloud" transform="translate(40 3) scale(.69)" opacity=".64"/><use href="#lightCloud" transform="translate(12 3) scale(.91)"/></g>
+<g id="lightOvercast"><use href="#lightLayers" transform="translate(0 11)" fill="url(#lightCloudWet)"/></g>
+<g id="lightOvercastNight"><use href="#lightLayers" transform="translate(0 11)" fill="url(#lightCloudNight)"/></g>
+<path id="lightDroplet" d="M0 -4C-1-1-4 4-4 7A4 4 0 0 0 4 7C4 4 1-1 0-4Z" fill="url(#lightDrop)"/>
+<g id="lightDrops"><use href="#lightDroplet" transform="translate(30 63) rotate(19) scale(.85)"/><use href="#lightDroplet" transform="translate(45 68) rotate(19)"/><use href="#lightDroplet" transform="translate(59 61) rotate(19) scale(.85)"/><use href="#lightDroplet" transform="translate(72 68) rotate(19)"/><use href="#lightDroplet" transform="translate(87 62) rotate(19) scale(.89)"/></g>
+<g id="lightRain"><use href="#lightLayers" fill="url(#lightCloudWet)"/><use href="#lightDrops"/></g>
+<g id="lightRainNight"><use href="#lightStars"/><use href="#lightLayers" fill="url(#lightCloudNight)"/><use href="#lightDrops"/></g>
+<g id="lightStorm">
+  <use href="#lightLayers" fill="url(#lightCloudStorm)"/>
+  <use href="#lightDroplet" transform="translate(32 61) rotate(19)"/><use href="#lightDroplet" transform="translate(45 69) rotate(19) scale(.8)"/>
+  <use href="#lightDroplet" transform="translate(81 67) rotate(19)"/><use href="#lightDroplet" transform="translate(94 61) rotate(19) scale(.8)"/>
+  <ellipse cx="58" cy="58" rx="25" ry="32" fill="url(#lightGlow)" opacity=".7"/>
+  <path d="M62 37L46 62H59L52 83L78 53H65L76 37Z" fill="url(#sol)" stroke="#ffffd7"/>
+</g>
+<path id="lightMiniCloud" d="M6 18C.2 18 0 10 5.4 10A6.1 6.1 0 0 1 17 10.8C23.4 10.5 23.3 18 17.8 18Z"/>
+<g id="lightMiniOvercast">
+  <use href="#lightMiniCloud" transform="translate(5 -1) scale(.83)" fill="url(#lightCloudStorm)"/>
+  <use href="#lightMiniCloud" transform="translate(.4 4) scale(.90)" fill="url(#lightCloudWet)"/>
+</g>
+<g id="lightMiniDay"><circle cx="17" cy="7" r="4.7" fill="url(#sol)"/><use href="#lightMiniCloud" fill="url(#cloudlet)"/></g>
+<g id="lightMiniNight"><path d="M16 1.8A5.9 5.9 0 0 0 22 9a6 6 0 1 1-6-7.2" fill="#eddfff"/><use href="#lightMiniCloud" fill="url(#lightCloudNight)"/></g>
+<g id="lightMiniStorm"><use href="#lightMiniCloud" y="-3" fill="url(#lightCloudStorm)"/><path d="M6 16l-1.1 3.2M18.5 16l-1 3.2" stroke="#67dfff" stroke-width="1.9" stroke-linecap="round"/><path d="M12 11h4l-3.1 5h2.7l-6.9 7.1 1.9-5.3H8.4Z" fill="#ffce48"/></g>
 </defs></svg>
-  <script type="module" src="/app.js?v=32"></script>
+  <script type="module" src="/app.js?v=35"></script>
   <script type="module" src="/desktop.js?v=5"></script>
 </body>
 </html>

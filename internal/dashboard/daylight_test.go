@@ -93,3 +93,56 @@ func TestExplicitClearNightCodeDoesNotRequireGuessedSunTimes(t *testing.T) {
 		}
 	}
 }
+
+func TestWeatherLightTracksLocalDayWithoutChangingWeather(t *testing.T) {
+	day := solarForecast(t, "2026-10-11")
+	for _, tc := range []struct {
+		offset time.Duration
+		phase  string
+	}{
+		{-time.Second, "night"}, {0, "dawn"}, {time.Hour - time.Second, "dawn"},
+		{time.Hour, "day"}, {day.Sunset.Sub(day.Sunrise) - time.Hour, "dusk"},
+		{day.Sunset.Sub(day.Sunrise) - time.Second, "dusk"}, {day.Sunset.Sub(day.Sunrise), "night"},
+	} {
+		now := day.Sunrise.Add(tc.offset)
+		w := reminderWeather(now)
+		w.TodayForecast = &day
+		w.ConditionCode, w.Condition = "305", "小雨"
+		a, _ := buildReminderActivity(t, w, now.UTC())
+		if a.LightPhase != tc.phase || a.Icon != "weather-rain" {
+			t.Errorf("%v: got %q/%q, want rain in %s", now, a.Icon, a.LightPhase, tc.phase)
+		}
+	}
+}
+
+func TestWeatherLightUsesLocalSunTimesAcrossMidnight(t *testing.T) {
+	day := solarForecast(t, "2026-10-11")
+	tomorrow := solarForecast(t, "2026-10-12")
+	now := day.StartAt.Add(22 * time.Hour)
+	w := calmTurningWeather(now)
+	w.TodayForecast, w.Forecasts = &day, []model.WeatherForecast{tomorrow}
+	for i := range w.Hourly {
+		w.Hourly[i].ConditionCode, w.Hourly[i].Condition = "101", "多云"
+	}
+	a, _ := buildReminderActivity(t, w, now.UTC())
+	phases := []string{"night", "night", "night", "night", "dawn", "day"}
+	if a.ForecastHours == nil || len(*a.ForecastHours) != len(phases) {
+		t.Fatal("expected six future hours")
+	}
+	for i, h := range *a.ForecastHours {
+		want := phases[i]
+		if h.LightPhase != want || h.Icon != "weather-cloudy" {
+			t.Fatalf("unexpected phase at %s: %+v, want %s", h.Label, h, want)
+		}
+	}
+	w.Components.Forecast.Stale = true
+	a, _ = buildReminderActivity(t, w, now.UTC())
+	if a.LightPhase != "" || (*a.ForecastHours)[0].LightPhase != "" {
+		t.Fatal("stale astronomy guessed a time of day")
+	}
+	w.ConditionCode, w.Condition = "151", "多云"
+	a, _ = buildReminderActivity(t, w, now.UTC())
+	if a.LightPhase != "night" || a.Icon != "weather-cloudy" {
+		t.Fatal("explicit cloudy night lost")
+	}
+}

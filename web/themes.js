@@ -4,7 +4,7 @@ import {
   setWeatherReminders,
   stopWeatherReminders,
   METRIC_LABELS,
-} from './view.js?v=29';
+} from './view.js?v=30';
 
 const esc = (value) =>
   String(value ?? '').replace(
@@ -12,7 +12,33 @@ const esc = (value) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
 const glyph = (id) => `<svg class="ico" aria-hidden="true"><use href="#icon-${esc(id)}"/></svg>`;
+// Phase changes only the light. Never substitute ordinary rain for other
+// phenomena, or show a sun behind clouds when the solar data is unavailable.
+function artwork(item, big) {
+  const night = item.lightPhase === 'night';
+  if (!big) {
+    if (item.icon === 'weather-overcast') return 'lightMiniOvercast';
+    if (item.icon === 'weather-storm') return 'lightMiniStorm';
+    if (item.icon === 'weather-cloudy' && item.lightPhase) return night ? 'lightMiniNight' : 'lightMiniDay';
+    return '';
+  }
+  switch (item.icon) {
+    case 'weather-sunny':
+      return {dawn: 'lightDawn', dusk: 'lightDusk', night: 'lightNight'}[item.lightPhase] || 'lightDay';
+    case 'weather-moon': return 'lightNight';
+    case 'weather-cloudy': return !item.lightPhase ? '' : night ? 'lightCloudyNight' : 'lightCloudy';
+    case 'weather-overcast': return night ? 'lightOvercastNight' : 'lightOvercast';
+    case 'weather-rain': return night ? 'lightRainNight' : 'lightRain';
+    case 'weather-storm': return 'lightStorm';
+    default: return '';
+  }
+}
+
 function weatherSymbol(item, big = false) {
+  const scene = artwork(item, big);
+  if (scene) {
+    return `<svg class="${big ? 'cloud light' : 'wx'}" aria-hidden="true" viewBox="${big ? '0 0 120 84' : '0 0 24 24'}"><use href="#${scene}"/></svg>`;
+  }
   const special = {
     'weather-cloudy': 'smallCloud',
     'weather-rain': 'smallRain',
@@ -50,7 +76,7 @@ function hoursBlock(input, isB) {
         m = (x + x2) / 2;
       line += ' C' + m + ' ' + y + ' ' + m + ' ' + y2 + ' ' + x2 + ' ' + y2;
     }
-    plot = `<svg class="trend" viewBox="0 0 326 104" preserveAspectRatio="none" aria-hidden="true"><path fill="url(#tint)" d="${line}L${xs.at(-1)} 104H${xs[0]}Z"/><path fill="none" stroke="#a3eaff" stroke-width="2" d="${line}"/>${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#182d45" stroke="#b0f2ff" stroke-width="2"/>`).join('')}</svg>`;
+    plot = `<svg class="trend" viewBox="0 0 326 104" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="skyTint" x2="0" y2="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 67) scale(1 37)"><stop stop-opacity=".25"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path fill="url(#skyTint)" d="${line}L${xs.at(-1)} 104H${xs[0]}Z"/><path fill="none" stroke="var(--sky)" stroke-width="1.9" d="${line}"/>${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#101729" stroke="var(--sky)" stroke-width="1.65"/>`).join('')}</svg>`;
   }
   return (
     `<div class="${isB ? 'forecast' : 'hrs'}">${plot}` +
@@ -63,18 +89,19 @@ function hoursBlock(input, isB) {
     '</div>'
   );
 }
-function daysBlock(w) {
+function daysBlock(w, isB) {
   if (!w.forecastDays?.length) return '';
   const ranges = weatherTemperatureRanges(w.forecastDays, w.value);
+  const wide = isB && w.forecastDays.some(d => d.low.length + d.high.length > 8 || d.high.endsWith('°F'));
   return (
-    `<div class="week tile">` +
+    `<div class="week tile${wide ? ' wide-ranges' : ''}">` +
     w.forecastDays
       .map((d, i) => {
         const r = ranges[i];
         const style = r
           ? `--start:${r.start}%;--end:${r.width + r.start}%;--marker:${r.current == null ? 'none' : 'block'};--now:${r.current ?? 0}%`
           : '--marker:none;--start:0%;--end:0%';
-        return `<div class="day" title="${esc(d.detail || d.condition)}" data-vars="${style}"><small>${esc(d.label)}</small>${weatherSymbol(d)}${chance(d.rain)}<div class="temps"><span>${esc(d.low)}</span><i></i><strong>${esc(d.high)}</strong></div></div>`;
+        return `<div class="day" title="${esc(d.detail || d.condition)}" data-vars="${style}"><small>${esc(d.label)}</small>${weatherSymbol({...d, lightPhase: 'day'})}${chance(d.rain)}<div class="temps"><span>${esc(d.low)}</span><i></i><strong>${esc(d.high)}</strong></div></div>`;
       })
       .join('') +
     '</div>'
@@ -83,8 +110,11 @@ function daysBlock(w) {
 function weatherBlock(w, isB) {
   if (!w) return '';
   const match = w.value.match(/^(-?\d+(?:\.\d+)?)°(F?)\s*(?:·\s*)?(.*)$/);
+  // Fit long readings in the space left of the artwork.
+  const size = match && (match[1].length > 2 || match[2])
+    ? ` data-vars="--reading-width:${match[1].length * 0.6 + (match[2] ? 0.6 : 0.32)}"` : '';
   const current = match
-    ? `<span class="degree ${match[1].length > 2 || match[2] ? 'long' : ''}">${esc(match[1])}<sup>°${match[2]}</sup></span><span class="now-word">${esc(match[3])}</span>`
+    ? `<span class="degree ${match[1].length > 2 || match[2] ? 'long' : ''}"${size}>${esc(match[1])}<sup>°${match[2]}</sup></span><span class="now-word">${esc(match[3])}</span>`
     : `<span class="now-word">${esc(w.value || '天气暂不可用')}</span>`;
   return `<div class="current tile">${weatherSymbol(w, true)}${current}<div data-reminder></div></div>${hoursBlock(w.forecastHours, isB)}`;
 }
@@ -160,7 +190,7 @@ export function createThemeRenderer(panel) {
   const status = content.querySelector('.status');
   const reminder = document.createElement('div');
   reminder.className = 'reminders';
-  let previous = '';
+  let previous = '', previousWeather = '';
   function render(raw, theme) {
     const isB = theme === 'free';
     if (!isB && theme !== 'tiles') {
@@ -169,7 +199,7 @@ export function createThemeRenderer(panel) {
         section.replaceChildren();
         panel.classList.remove('themed');
         content.hidden = true;
-        previous = '';
+        previous = previousWeather = '';
       }
       return false;
     }
@@ -186,15 +216,30 @@ export function createThemeRenderer(panel) {
     status.hidden = !status.textContent;
     const key = JSON.stringify([theme, data]);
     if (previous !== key) {
-      content.className = 'theme-content ' + theme;
-      section.innerHTML =
-        weatherBlock(weather, isB) +
-        cpuBlock(
-          data.metrics.find((m) => m.id === 'cpu'),
-          isB,
-        ) +
-        (weather ? daysBlock(weather) : '') +
-        systemBlock(data, isB);
+      // Preserve artwork and the reminder rotation across NAS-only refreshes.
+      const weatherKey = JSON.stringify([theme, weather]);
+      const cpu = cpuBlock(data.metrics.find((m) => m.id === 'cpu'), isB);
+      if (previousWeather === weatherKey) {
+        const currentCPU = section.querySelector('.cpu');
+        if (currentCPU) currentCPU.outerHTML = cpu;
+        else if (cpu) section.insertAdjacentHTML('afterbegin', cpu);
+        section.querySelector('.nas').outerHTML = systemBlock(data, isB);
+      } else {
+        content.className = 'theme-content ' + theme;
+        section.dataset.sky = weather?.icon || '';
+        section.dataset.light = weather?.lightPhase || '';
+        section.innerHTML =
+          weatherBlock(weather, isB) +
+          cpu +
+          (weather ? daysBlock(weather, isB) : '') +
+          systemBlock(data, isB);
+        if (weather) {
+          section.querySelector('[data-reminder]').replaceWith(reminder);
+          setWeatherReminders(reminder, weather);
+          reminder.hidden = !weather.detail;
+        } else stopWeatherReminders(reminder);
+        previousWeather = weatherKey;
+      }
       // The dashboard CSP disallows inline style attributes. Apply only calculated chart values.
       for (const node of section.querySelectorAll('[data-vars]')) {
         for (const pair of node.dataset.vars.split(';')) {
@@ -203,11 +248,6 @@ export function createThemeRenderer(panel) {
         }
         node.removeAttribute('data-vars');
       }
-      if (weather) {
-        section.querySelector('[data-reminder]').replaceWith(reminder);
-        setWeatherReminders(reminder, weather);
-        reminder.hidden = !weather.detail;
-      } else stopWeatherReminders(reminder);
       previous = key;
     }
     panel.dataset.ready = 'true';
@@ -221,7 +261,7 @@ export function createThemeRenderer(panel) {
     stopWeatherReminders(reminder);
     reminder.querySelector('.weather-reminder-carousel')?.remove();
     section.querySelectorAll('.name').forEach((n) => (n.dataset.tone = 'bad'));
-    previous = '';
+    previous = previousWeather = '';
     return true;
   }
   return { render, failed };

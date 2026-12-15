@@ -7,7 +7,7 @@ import {chromium} from 'playwright';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = resolve(root, 'web/icon.svg');
 const destination = resolve(root, 'windows/NASWallboard.Desktop/Assets/NASWallboard.ico');
-const sizes = [16, 24, 32, 48, 64, 128, 256];
+const sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
 
 const svg = await readFile(source, 'utf8');
 const dataUrl = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;

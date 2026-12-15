@@ -102,3 +102,105 @@ for (const theme of ['free', 'tiles']) test(`desktop theme ${theme} fits at 300p
   expect(await panel.evaluate(n=>[n.offsetWidth,n.scrollWidth])).toEqual([300,300]);
   expect(errors).toEqual([]);
 });
+
+for (const theme of ['free','tiles']) test(`${theme} static light follows solar phases and survives NAS-only updates`, async ({page}) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.setViewportSize({width:300,height:850});
+  await page.route('http://wallboard.test/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/dashboard') return route.fulfill({json:fixture});
+    if (path === '/api/setup/status') return route.fulfill({json:{setup_required:false}});
+    return route.fulfill({path:join(root,'web',path==='/'?'index.html':path.slice(1)),
+      headers:{'Content-Security-Policy':"default-src 'self'; style-src 'self'; script-src 'self'"}});
+  });
+  await page.goto('http://wallboard.test/?desktop=1');
+  const panel = page.locator('.glass-panel[data-ready=true]');
+  await expect(panel).toBeVisible();
+  await page.evaluate(async data => {
+    const {createThemeRenderer} = await import('/themes.js?v=4');
+    window.testRenderer = createThemeRenderer(document.querySelector('.glass-panel'));
+    window.example = data;
+  }, {...fixture,activities:[{...fixture.activities[0],forecast_days:days,
+    forecast_hours:hours.map((h,i)=>({...h,icon:'weather-cloudy',condition:'多云',light_phase:i<3?'day':'night'})),
+    detail:'暴雨橙色预警',detail_parts:[{text:'暴雨橙色预警',color:'orange'}]}]});
+  for(const [icon,phase,art] of [
+    ['sunny','dawn','lightDawn'],['sunny','day','lightDay'],['sunny','dusk','lightDusk'],
+    ['moon','night','lightNight'],['cloudy','night','lightCloudyNight'],['cloudy','day','lightCloudy'],
+    ['rain','day','lightRain'],['rain','night','lightRainNight'],['storm','night','lightStorm'],
+    ['overcast','day','lightOvercast'],['overcast','night','lightOvercastNight'],
+    ['cloudy',null,'pearlCloud'],['snow','night','icon-weather-snow'],['heavy-rain','night','icon-weather-heavy-rain']
+  ]) {
+    await page.evaluate(([icon,phase,theme])=>{
+      Object.assign(window.example.activities[0],{icon:'weather-'+icon,light_phase:phase});
+      window.testRenderer.render(window.example,theme);
+    },[icon,phase,theme]);
+    await expect(panel.locator('.current .cloud use')).toHaveAttribute('href','#'+art);
+    await expect(panel.locator('.slot .wx use').first()).toHaveAttribute('href','#lightMiniDay');
+    await expect(panel.locator('.slot .wx use').last()).toHaveAttribute('href','#lightMiniNight');
+    await expect(panel.locator('[data-warning-color="orange"]')).toHaveCSS('color','rgb(255, 179, 87)');
+    expect(await panel.evaluate(el => [el.scrollWidth,el.getAnimations({subtree:true}).length])).toEqual([300,0]);
+  }
+  const retained = await page.evaluate(theme=>{
+    const renderer=window.testRenderer, raw=window.example;
+    Object.assign(raw.activities[0],{icon:'weather-sunny',light_phase:'dawn'});
+    renderer.render(raw,theme);
+    const current=document.querySelector('.current'),hours=document.querySelector('.slot');
+    raw.nas_power='42W';
+    raw.metrics.find(m=>m.id==='cpu').value='61% · 40°';
+    renderer.render(raw,theme);
+    return current===document.querySelector('.current') && hours===document.querySelector('.slot');
+  },theme);
+  expect(retained).toBe(true);
+  await expect(panel.locator('.power')).toHaveText('42W');
+  if(theme==='tiles') await expect(panel.locator('.cpu .ring span')).toHaveText('61%');
+  else await expect(panel.locator('.trend circle').first()).toHaveCSS('stroke','rgb(255, 218, 143)');
+  await page.evaluate(theme=>{ window.testRenderer.failed();window.testRenderer.render(window.example,theme); },theme);
+  await expect(panel.locator('[data-warning-color="orange"]')).toBeVisible();
+  await page.evaluate(theme=>window.testRenderer.render(window.example,theme==='tiles'?'free':'tiles'),theme);
+  await expect(panel.locator('.current .cloud use')).toHaveAttribute('href','#lightDawn');
+  expect(errors).toEqual([]);
+});
+
+for (const width of [300, 360]) test(`borderless forecasts keep each range with its own icon at ${width}px`, async ({page}) => {
+  const daily = days.map((d,i)=>({...d, icon:'weather-overcast', condition:'阴', rain:i%2?'32%':''}));
+  const weather = {...fixture.activities[0], value:'20° · 阴', icon:'weather-overcast', light_phase:'night', forecast_days:daily};
+  const data = {...fixture, width, theme:'free', activities:[weather]};
+  await page.setViewportSize({width,height:850});
+  await page.route('http://wallboard.test/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/dashboard') return route.fulfill({json:data});
+    if (path === '/api/setup/status') return route.fulfill({json:{setup_required:false}});
+    return route.fulfill({path:join(root,'web',path==='/'?'index.html':path.slice(1)),
+      headers:{'Content-Security-Policy':"default-src 'self'; style-src 'self'; script-src 'self'"}});
+  });
+  await page.goto('http://wallboard.test/?desktop=1');
+  const panel = page.locator('.glass-panel[data-ready=true]');
+  await expect(panel.locator('.current .cloud use')).toHaveAttribute('href','#lightOvercastNight');
+  await expect(panel.locator('.day .wx use[href="#lightMiniOvercast"]')).toHaveCount(5);
+  const measure = () => panel.locator('.day').evaluateAll(nodes=>nodes.map(day=>{
+    const box = selector => day.querySelector(selector).getBoundingClientRect();
+    return {label:box('small').left, gap:box('.temps span').left-box('.wx').right,
+      end:box('.temps strong').right, singleLine:box('.temps span').top===box('.temps strong').top};
+  }));
+  const normal=await measure();
+  for(const d of normal) {
+    expect(d.gap).toBeGreaterThanOrEqual(4);
+    expect(d.gap).toBeLessThanOrEqual(7);
+  }
+  weather.value='-20.5°F · 阴';
+  daily[1].low='-20.5°F';
+  daily[1].high='100.5°F';
+  await page.reload();
+  await expect(panel.locator('.degree')).toHaveText('-20.5°F');
+  for(const group of [normal,await measure()]) {
+    for(const d of group) {
+      expect(d.singleLine).toBe(true);
+      expect(d.end).toBeLessThanOrEqual(width);
+    }
+    for(const i of [0,2]) expect(group[i+1].label-group[i].end).toBeGreaterThanOrEqual(20);
+  }
+  expect(await panel.evaluate(el=>el.querySelector('.degree sup').getBoundingClientRect().right
+    <=el.querySelector('.current .cloud').getBoundingClientRect().left)).toBe(true);
+});

@@ -62,7 +62,7 @@ func addTodayMainWeather(activity *Activity, weather model.WeatherStatus, now ti
 	riskRank := protectedRank
 	riskFromHourly := false
 	for _, hour := range hours {
-		icon, condition := hourlyPresentation(hour, weather)
+		icon, condition := hourlyPresentation(hour)
 		rank := hourlyProtectionRank(hour)
 		if rank > riskRank {
 			riskIcon, riskCondition, riskRank = icon, condition, rank
@@ -86,8 +86,6 @@ func addTodayMainWeather(activity *Activity, weather model.WeatherStatus, now ti
 			continue
 		}
 		streak = 0
-		// Daily symbols describe conditions, not a specific day/night hour.
-		icon = string(hourlyWeatherClass(hour))
 		if descriptions[icon] == nil {
 			descriptions[icon] = map[string]int{}
 			order = append(order, icon)
@@ -109,7 +107,7 @@ func addTodayMainWeather(activity *Activity, weather model.WeatherStatus, now ti
 		}
 	}
 	if icon == "" && (longest >= 3 || wet*2 >= len(hours)) {
-		icon, condition = hourlyPresentation(wetHour, weather)
+		icon, condition = hourlyPresentation(wetHour)
 		description = "剩余时段需留意"
 	}
 	if icon == "" {

@@ -60,6 +60,11 @@ function normalizeForecastDays(value) {
   }));
 }
 
+const lightPhases = new Set(['dawn', 'day', 'dusk', 'night']);
+function weatherLight(item) {
+  return lightPhases.has(item.light_phase) ? {lightPhase: item.light_phase} : {};
+}
+
 function normalizeForecastHours(value) {
   if (!Array.isArray(value)) return [];
   const seen = new Set();
@@ -70,7 +75,7 @@ function normalizeForecastHours(value) {
       || !/^-?\d+(?:\.\d+)?°F?$/.test(hour?.temperature)) return false;
     seen.add(hour.at);
     return true;
-  }).slice(0, 6).map(hour => ({at: hour.at, label: hour.label, icon: icon(hour.icon), condition: hour.condition, temperature: hour.temperature, rain: text(hour.rain)}));
+  }).slice(0, 6).map(hour => ({...weatherLight(hour), at: hour.at, label: hour.label, icon: icon(hour.icon), condition: hour.condition, temperature: hour.temperature, rain: text(hour.rain)}));
 }
 
 function normalizeWeatherReminders(activity) {
@@ -144,6 +149,7 @@ export function normalizeDashboard(raw = {}) {
       title: text(activity?.title),
       value: text(activity?.value),
       detail: download ? '' : text(activity?.detail),
+      ...(id === 'weather' ? weatherLight(activity) : {}),
       ...(forecastDays.length ? {forecastDays} : {}),
       ...(forecastHours.length ? {forecastHours} : {}),
       ...(weatherReminders ? {weatherReminders} : {}),
