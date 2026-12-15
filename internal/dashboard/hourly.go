@@ -61,6 +61,8 @@ func addHourlyWeather(activity *Activity, module model.Module[model.WeatherStatu
 			selected[index] = true
 		}
 	}
+	// Always show what happens next, even if later risks fill the strip.
+	pick(0)
 	event := -1
 	windEvent := -1
 	for i, hour := range hours {
@@ -76,18 +78,17 @@ func addHourlyWeather(activity *Activity, module model.Module[model.WeatherStatu
 	}
 	appendEvent := func(start, end int, kind string) {
 		label := hourLabel(hours[start].At, now)
-		if end > start && sameLocalDate(hours[start].At, hours[end].At) {
-			label = strings.TrimSuffix(label, "时") + "–" + strconv.Itoa(hours[end].At.Hour()) + "时"
+		if end > start {
+			until := hourLabel(hours[end].At, now)
+			if sameLocalDate(hours[start].At, hours[end].At) {
+				until = strings.TrimPrefix(until, "次日")
+			}
+			label = strings.TrimSuffix(label, "时") + "–" + until
 		}
 		suffix := "可能有" + kind
 		appendDetail(label+suffix, false)
 	}
 	if event >= 0 {
-		kind := hourlyEvent(hours[event])
-		end := event
-		for end+1 < len(hours) && hours[end+1].At.Sub(hours[end].At) == time.Hour && hourlyEvent(hours[end+1]) == kind {
-			end++
-		}
 		pick(event)
 		pick(windEvent)
 		// Reserve space for later escalation before filling ordinary rain context.
@@ -103,35 +104,34 @@ func addHourlyWeather(activity *Activity, module model.Module[model.WeatherStatu
 		for _, i := range risks {
 			pick(i)
 		}
-		pick(event - 1)
-		pick(event + 1)
-		pick(end)
-		if kind == "强风" {
-			appendEvent(event, end, kind)
-		}
 	}
-	// Minutely guidance only covers the next two hours. Deduplicate bands wholly
-	// within that window, never independent later rain or a band continuing past
-	// it. Scan each precipitation band so a near one cannot hide a later one.
-	nearRain := compactRainSummary(weather.RainSummary)
-	nearRainActive := weatherComponentAvailable(weather.Components.Rain) && nearRain != "" && nearRain != "未来2小时无明显降雨" && nearRain != "暂未见明显降雨"
+	// Reserve each distinct rain/snow onset before adding nearby context.
+	eventEnd := event
 	for start := 0; start < len(hours); start++ {
 		kind := hourlyEvent(hours[start])
-		if kind == "" || kind == "强风" {
+		if kind == "" || (kind == "强风" && start != event) {
 			continue
 		}
 		end := start
 		for end+1 < len(hours) && hours[end+1].At.Sub(hours[end].At) == time.Hour && hourlyEvent(hours[end+1]) == kind {
 			end++
 		}
-		if kind != "雨" || !nearRainActive || hours[end].At.After(now.Add(2*time.Hour)) {
+		if start == event {
+			eventEnd = end
+		}
+		pick(start)
+		if kind != "雨" || !minuteRainCovers(weather, hours[start:end+1], now) {
 			appendEvent(start, end, kind)
 		}
 		start = end
 	}
-	if windEvent >= 0 && (event < 0 || hourlyEvent(hours[event]) != "强风") {
-		pick(windEvent)
+	if windEvent >= 0 && hourlyEvent(hours[event]) != "强风" {
 		appendDetail(hourLabel(hours[windEvent].At, now)+"可能有强风", false)
+	}
+	if event >= 0 {
+		pick(eventEnd)
+		pick(event - 1)
+		pick(event + 1)
 	}
 	for _, pair := range hourlyTurningPairs(hours) {
 		needed := 0
@@ -147,9 +147,9 @@ func addHourlyWeather(activity *Activity, module model.Module[model.WeatherStatu
 			pick(pair[1])
 		}
 	}
-	// Fill quiet periods with the nearest available even-hour anchors. The
-	// selection itself does not request upstream data or renew cache freshness.
-	for offset := 2; offset <= 12; offset += 2 {
+	// Keep the far end in view when space permits, then spread quiet hours.
+	pick(len(hours) - 1)
+	for _, offset := range []int{2, 4, 6, 9} {
 		target := now.Truncate(time.Hour).Add(time.Duration(offset) * time.Hour)
 		for i, hour := range hours {
 			if !hour.At.Before(target) {
@@ -176,6 +176,38 @@ func addHourlyWeather(activity *Activity, module model.Module[model.WeatherStatu
 	}
 }
 
+// A shower now does not explain a separate rainy hour later. Only collapse
+// an ordinary rain band if the minute forecast has rain in each of its hours.
+func minuteRainCovers(weather model.WeatherStatus, band []model.WeatherHour, now time.Time) bool {
+	if !weatherComponentAvailable(weather.Components.Rain) || band[len(band)-1].At.After(now.Add(2*time.Hour)) {
+		return false
+	}
+	switch compactRainSummary(weather.RainSummary) {
+	case "", "未来2小时无明显降雨", "暂未见明显降雨":
+		return false
+	}
+	for _, hour := range band {
+		if hourlyProtectionRank(hour) >= 2 {
+			return false
+		}
+		// Older snapshots contain just the two-hour summary.
+		if len(weather.RainPoints) == 0 {
+			continue
+		}
+		found := false
+		for _, point := range weather.RainPoints {
+			if point.Amount > 0 && !point.At.Before(hour.At) && point.At.Before(hour.At.Add(time.Hour)) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
 func sameLocalDate(first, second time.Time) bool {
 	second = second.In(first.Location())
 	return first.Year() == second.Year() && first.YearDay() == second.YearDay()
@@ -190,12 +222,14 @@ func hourLabel(at, now time.Time) string {
 }
 
 func hourlyEvent(hour model.WeatherHour) string {
-	if kind := hourlyWeatherClass(hour).precipitation(); kind != "" {
+	period := hourlyForecastPeriod(hour)
+	if kind := period.class().precipitation(); kind != "" {
 		return kind
 	}
-	// Amount/probability are independent guidance, not replacement condition
-	// codes. Preserve the existing 30% reminder threshold, separate from badges.
-	if !invalidNumber(hour.PrecipitationAmount) && hour.PrecipitationAmount > 0 || !hour.PrecipitationMissing && !invalidNumber(hour.PrecipitationProbability) && hour.PrecipitationProbability >= .30 && hour.PrecipitationProbability <= 1 {
+	// A small predicted amount must not override a known low probability.
+	// Use amount alone only when the source omitted probability altogether.
+	likely := !period.probabilityMissing && period.probability >= .30 && period.probability <= 1
+	if likely || (period.probabilityMissing && period.amount != nil) {
 		switch hour.PrecipitationType {
 		case "snow":
 			return "雪"

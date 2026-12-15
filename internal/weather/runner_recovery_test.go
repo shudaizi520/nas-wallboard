@@ -138,7 +138,7 @@ func TestWeatherRunnerRetriesNewFailureDespitePersistentSiblingFailure(t *testin
 	for path, want := range map[string]int{
 		"/weather/v1/daily/22.54/114.06":        4,
 		"/weather/v1/current/22.54/114.06":      3,
-		"/v7/minutely/5m":                       2,
+		"/v7/minutely/5m":                       3,
 		"/weatheralert/v1/current/22.54/114.06": 3,
 	} {
 		if counts[path] != want {

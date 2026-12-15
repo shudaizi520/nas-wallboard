@@ -27,11 +27,17 @@ func addTodayMainWeather(activity *Activity, weather model.WeatherStatus, now ti
 	if index < 0 {
 		return
 	}
+	hours := remainingDayHours(weather, now)
 	// Do not downgrade a more serious daily phenomenon merely because hourly
 	// samples disagree. Short light rain/showers may be summarized separately.
 	protectedRank, protectedIcon, protectedCondition := 0, "", ""
 	protectedRain := ""
 	for _, period := range []forecastPeriod{dailyForecastPeriod(*day, false), dailyForecastPeriod(*day, true)} {
+		// A day/night total can include past hours or tomorrow morning.
+		// With full coverage, judge light rain by the remaining hours instead.
+		if len(hours) > 0 && briefRainCode(period.code) {
+			continue
+		}
 		class, condition := period.presentation()
 		icon, rank := string(class), period.protectionRank()
 		if rank > protectedRank && strings.TrimSpace(period.condition) != "" {
@@ -43,38 +49,8 @@ func addTodayMainWeather(activity *Activity, weather model.WeatherStatus, now ti
 		row := &(*activity.ForecastDays)[index]
 		row.Icon, row.Condition, row.Rain = protectedIcon, protectedCondition, protectedRain
 	}
-	if weather.Components == nil || weather.Components.Hourly == nil {
+	if len(hours) == 0 {
 		return
-	}
-	source := *weather.Components.Hourly
-	if !weatherComponentAvailable(source) || !source.ExpiresAt.IsZero() && !now.Before(source.ExpiresAt) {
-		return
-	}
-	localNow := now.In(day.StartAt.Location())
-	// Subtract local minutes instead of truncating absolute UTC hours. This
-	// also retains the correct repeated hour across daylight-saving changes.
-	currentHour := now.Add(-(time.Duration(localNow.Minute())*time.Minute + time.Duration(localNow.Second())*time.Second + time.Duration(localNow.Nanosecond())))
-	hours := make([]model.WeatherHour, 0, 24)
-	for _, hour := range weather.Hourly {
-		if hour.At.Before(currentHour) || !hour.At.Before(day.EndAt) || hour.At.Before(day.StartAt) {
-			continue
-		}
-		if hourlyWeatherClass(hour) == weatherUnknown || strings.TrimSpace(hour.Condition) == "" || invalidTemperature(hour.Temperature) {
-			return
-		}
-		hours = append(hours, hour)
-	}
-	sort.SliceStable(hours, func(i, j int) bool { return hours[i].At.Before(hours[j].At) })
-	// Require uninterrupted coverage through local midnight, including the
-	// nearest hour. Sparse, duplicate or partial samples cannot justify clearing
-	// a daily rain symbol. A duplicate conservatively falls back, never votes twice.
-	if len(hours) == 0 || (!hours[0].At.Equal(currentHour) && !hours[0].At.Equal(currentHour.Add(time.Hour))) || hours[len(hours)-1].At.Add(time.Hour).Before(day.EndAt) {
-		return
-	}
-	for i := 1; i < len(hours); i++ {
-		if hours[i].At.Sub(hours[i-1].At) != time.Hour {
-			return
-		}
 	}
 	counts := map[string]int{}
 	descriptions := map[string]map[string]int{}
@@ -117,7 +93,7 @@ func addTodayMainWeather(activity *Activity, weather model.WeatherStatus, now ti
 			order = append(order, icon)
 		}
 		counts[icon]++
-		condition = strings.TrimSpace(condition)
+		condition = strings.TrimSpace(hour.Condition)
 		if descriptions[icon][condition] == 0 {
 			descriptionOrder[icon] = append(descriptionOrder[icon], condition)
 		}
@@ -159,6 +135,44 @@ func addTodayMainWeather(activity *Activity, weather model.WeatherStatus, now ti
 		}
 		row.Detail += " · " + description + condition + suffix
 	}
+}
+
+func remainingDayHours(weather model.WeatherStatus, now time.Time) []model.WeatherHour {
+	day := weather.TodayForecast
+	if weather.Components == nil || weather.Components.Hourly == nil {
+		return nil
+	}
+	source := *weather.Components.Hourly
+	if !weatherComponentAvailable(source) || !source.ExpiresAt.IsZero() && !now.Before(source.ExpiresAt) {
+		return nil
+	}
+	localNow := now.In(day.StartAt.Location())
+	// Subtract local minutes instead of truncating absolute UTC hours. This
+	// also retains the correct repeated hour across daylight-saving changes.
+	currentHour := now.Add(-(time.Duration(localNow.Minute())*time.Minute + time.Duration(localNow.Second())*time.Second + time.Duration(localNow.Nanosecond())))
+	hours := make([]model.WeatherHour, 0, 24)
+	for _, hour := range weather.Hourly {
+		if hour.At.Before(currentHour) || !hour.At.Before(day.EndAt) || hour.At.Before(day.StartAt) {
+			continue
+		}
+		if hourlyWeatherClass(hour) == weatherUnknown || strings.TrimSpace(hour.Condition) == "" || invalidTemperature(hour.Temperature) {
+			return nil
+		}
+		hours = append(hours, hour)
+	}
+	sort.SliceStable(hours, func(i, j int) bool { return hours[i].At.Before(hours[j].At) })
+	// Require uninterrupted coverage through local midnight, including the
+	// nearest hour. Sparse, duplicate or partial samples cannot justify clearing
+	// a daily rain symbol. A duplicate conservatively falls back, never votes twice.
+	if len(hours) == 0 || (!hours[0].At.Equal(currentHour) && !hours[0].At.Equal(currentHour.Add(time.Hour))) || hours[len(hours)-1].At.Add(time.Hour).Before(day.EndAt) {
+		return nil
+	}
+	for i := 1; i < len(hours); i++ {
+		if hours[i].At.Sub(hours[i-1].At) != time.Hour {
+			return nil
+		}
+	}
+	return hours
 }
 
 func briefRainCode(code string) bool {

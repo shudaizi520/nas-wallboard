@@ -23,7 +23,8 @@ const maxResponseBytes = 2 << 20
 
 const (
 	currentRefreshInterval  = 10 * time.Minute
-	rainRefreshInterval     = 10 * time.Minute
+	rainRefreshInterval     = 5 * time.Minute
+	rainMaxAge              = 30 * time.Minute // Source update time can lag the polling clock.
 	alertRefreshInterval    = 5 * time.Minute
 	forecastRefreshInterval = time.Hour
 	hourlyRefreshInterval   = 30 * time.Minute
@@ -157,9 +158,12 @@ func (c *Client) Refresh(ctx context.Context) (model.WeatherStatus, error) {
 	pending := 0
 	for index, source := range sources {
 		metadata := source.metadata
-		interval := source.interval
+		// Fixed-rate ticks can start a few milliseconds earlier than the
+		// previous run. Don't skip a whole interval for scheduler jitter.
+		// Keep failure backoff and cache lifetimes exact.
+		interval := source.interval - time.Second
 		if metadata.Error != "" {
-			interval = retry.Delay(interval, next.failures[index])
+			interval = retry.Delay(source.interval, next.failures[index])
 		}
 		if refreshDue(now, metadata.AttemptedAt, interval) {
 			pending++
@@ -219,7 +223,7 @@ func markSuccessfulSource(metadata *model.WeatherComponent, value model.WeatherS
 	metadata.ExpiresAt = now.Add(3 * interval)
 	if rain {
 		metadata.SourceUpdatedAt = value.RainUpdatedAt
-		metadata.ExpiresAt = earlier(metadata.ExpiresAt, value.RainUpdatedAt.Add(3*rainRefreshInterval))
+		metadata.ExpiresAt = earlier(now.Add(rainMaxAge), value.RainUpdatedAt.Add(rainMaxAge))
 		points := value.RainPoints
 		metadata.ExpiresAt = earlier(metadata.ExpiresAt, points[len(points)-1].At.Add(5*time.Minute))
 	}
@@ -495,7 +499,7 @@ func (c *Client) readRain(ctx context.Context, result *model.WeatherStatus) erro
 	}
 	now := c.now()
 	updated, err := parseWeatherTime(rain.UpdateTime)
-	if err != nil || updated.After(now.Add(5*time.Minute)) || !updated.Add(3*rainRefreshInterval).After(now) {
+	if err != nil || updated.After(now.Add(5*time.Minute)) || !updated.Add(rainMaxAge).After(now) {
 		return errors.New("rain forecast source time unavailable or expired")
 	}
 	points, err := parseRainPoints(rain.Minutely, now)

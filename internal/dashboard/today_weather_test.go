@@ -30,8 +30,8 @@ func todaySummaryWeather(now time.Time) model.WeatherStatus {
 func TestTodayMainWeatherKeepsBriefRainInHoursAndReminders(t *testing.T) {
 	now := time.Date(2026, 10, 11, 15, 45, 0, 0, time.FixedZone("weather", 8*3600))
 	weather := todaySummaryWeather(now)
-	// Real conflict: cloudy hourly condition, 0% source probability, .23 mm
-	// predicted precipitation. It is a forecast, not a record of observed rain.
+	// The amount is the only independent guidance when probability is absent.
+	weather.Hourly[1].PrecipitationMissing = true
 	weather.Hourly[1].PrecipitationAmount, weather.Hourly[1].PrecipitationType = .23, "rain"
 	activity, messages := buildReminderActivity(t, weather, now)
 	if activity.Value != "33° · 多云" || activity.Icon != "weather-cloudy" {
@@ -262,5 +262,42 @@ func TestTodayMainWeatherRiskDetailsDoNotInventHourlyConsensus(t *testing.T) {
 	detail = (*activity.ForecastDays)[0].Detail
 	if !strings.Contains(detail, "需留意雷阵雨（小时预报）") || strings.Contains(detail, "主要雷阵雨") {
 		t.Fatalf("one strong hour presented as principal weather: %q", detail)
+	}
+}
+
+// A night total spans midnight. The two weak signals after midnight should
+// neither own today's icon nor displace the next available hour.
+func TestEveningForecastSeparatesOvernightTotalsAndHourlySignals(t *testing.T) {
+	now := time.Date(2026, 12, 15, 18, 48, 0, 0, time.FixedZone("CST", 8*3600))
+	w := todaySummaryWeather(now)
+	w.UVIndex = nil
+	d := w.TodayForecast
+	d.Condition, d.ConditionCode = "少云", "102"
+	d.NightCondition, d.NightConditionCode = "小雨", "305"
+	amount := 2.5
+	d.NightPrecipitationAmount, d.NightPrecipitationProbability = &amount, .15
+	w.Hourly[0].Temperature = 20.86
+	for i, p := range []float64{.10, .07} {
+		h := &w.Hourly[8+i]
+		h.Condition, h.ConditionCode = "阴", "104"
+		h.PrecipitationProbability, h.PrecipitationAmount = p, .31
+	}
+	a, _ := buildReminderActivity(t, w, now)
+	if strings.Contains(a.Detail, "可能有雨") || a.ForecastHours == nil || (*a.ForecastHours)[0].Label != "19时" || (*a.ForecastHours)[0].Temperature != "21°" {
+		t.Errorf("unexpected reminder or next hour: %q, %+v", a.Detail, a.ForecastHours)
+	}
+	if day := (*a.ForecastDays)[0]; day.Icon != "weather-cloudy" || day.Rain != "" || !strings.Contains(day.Detail, "夜间小雨") {
+		t.Errorf("night total overrode continuous dry hours or was lost: %+v", day)
+	}
+	w.Hourly[8].WindScale = 7
+	w.Hourly[9].Condition, w.Hourly[9].ConditionCode = "雷阵雨", "302"
+	a, _ = buildReminderActivity(t, w, now)
+	if !strings.Contains(a.Detail, "次日3时可能有强风") || !strings.Contains(a.Detail, "次日4时可能有雨") || (*a.ForecastDays)[0].Icon != "weather-cloudy" {
+		t.Errorf("lost wind/storm or crossed midnight: %s, %+v", a.Detail, *a.ForecastDays)
+	}
+	w.Hourly = w.Hourly[1:]
+	a, _ = buildReminderActivity(t, w, now)
+	if (*a.ForecastDays)[0].Icon != "weather-rain" {
+		t.Fatal("incomplete coverage must fall back to the daily risk")
 	}
 }

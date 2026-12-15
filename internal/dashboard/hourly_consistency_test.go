@@ -19,7 +19,10 @@ func TestHourlyPrecipitationPresentationMatchesReminder(t *testing.T) {
 		amount, probability                               float64
 		missing                                           bool
 	}{
-		{name: "real cloudy rain amount with zero probability", code: "101", kind: "rain", condition: "多云", amount: .23, icon: "weather-cloudy", reminder: "17时可能有雨"},
+		{name: "real cloudy rain amount with zero probability", code: "101", kind: "rain", condition: "多云", amount: .23, icon: "weather-cloudy"},
+		{name: "hidden low probability with amount", code: "104", kind: "rain", condition: "阴", amount: .31, probability: .20, icon: "weather-overcast"},
+		{name: "badge only below reminder threshold", code: "101", kind: "rain", condition: "多云", amount: .31, probability: .29, icon: "weather-cloudy", rain: "29%"},
+		{name: "reminder threshold inclusive", code: "101", kind: "rain", condition: "多云", probability: .30, icon: "weather-cloudy", reminder: "17时可能有雨", rain: "30%"},
 		{name: "cloudy known probability without amount", code: "101", kind: "rain", condition: "多云", probability: .65, icon: "weather-cloudy", reminder: "17时可能有雨", rain: "65%"},
 		{name: "missing probability does not invent percent", code: "101", kind: "rain", condition: "多云", amount: .23, missing: true, icon: "weather-cloudy", reminder: "17时可能有雨"},
 		{name: "low probability alone is not rain", code: "100", kind: "none", condition: "晴", probability: .07, icon: "weather-sunny"},

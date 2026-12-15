@@ -92,6 +92,13 @@ for (const theme of ['free', 'tiles']) test(`desktop theme ${theme} fits at 300p
   await expect(panel.locator('.weather-reminder-fixed')).toHaveText('暴雨橙色预警');
   await expect(panel.locator('.health-strip')).toBeHidden();
   await expect(panel.locator(theme==='tiles'?'.cpu .ring':'.trend')).toBeVisible();
+  const dot = await panel.locator('.syshead .name').evaluate(name => {
+    const edge = name.closest('.glass-panel').getBoundingClientRect().left;
+    const style = getComputedStyle(name, '::before');
+    return {inset: name.getBoundingClientRect().left - edge, shadow: style.boxShadow};
+  });
+  expect(dot.shadow).not.toBe('none');
+  expect(dot.inset).toBeGreaterThanOrEqual(12);
   expect(await panel.evaluate(n=>[n.offsetWidth,n.scrollWidth])).toEqual([300,300]);
   expect(errors).toEqual([]);
 });

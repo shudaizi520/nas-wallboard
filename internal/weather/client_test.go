@@ -248,33 +248,31 @@ func TestWeatherRefreshUsesEachSourceUpdateCadence(t *testing.T) {
 	}
 	client.now = func() time.Time { return now }
 
+	start := now
 	for tick := 0; tick <= 12; tick++ {
+		// The scheduler ticks at a fixed rate, but goroutine dispatch varies.
+		now = start.Add(time.Duration(tick)*5*time.Minute + time.Duration(tick%3)*15*time.Millisecond)
 		got, refreshErr := client.Refresh(context.Background())
 		if refreshErr != nil {
 			t.Fatalf("Refresh() at tick %d error = %v", tick, refreshErr)
 		}
-		wantRain := "暂未见明显降雨"
-		if tick%2 == 0 {
-			wantRain = "未来2小时无明显降雨"
-		}
-		if !got.Enabled || got.Temperature != 29.4 || got.RainSummary != wantRain || len(got.Forecasts) != 2 {
+		if !got.Enabled || got.Temperature != 29.4 || got.RainSummary == "" || !got.Components.Rain.UpdatedAt.Equal(now) || len(got.Forecasts) != 2 {
 			t.Fatalf("Refresh() at tick %d = %#v", tick, got)
 		}
 		stamp := client.RefreshedAt()
 		if !stamp.Equal(now) {
 			t.Fatal("successful source refresh timestamp missing")
 		}
-		// A scheduler tick just before the next interval has no upstream work.
+		// An immediate second call must use the same cache.
 		if _, err := client.Refresh(context.Background()); err != nil || !client.RefreshedAt().Equal(stamp) {
 			t.Fatal("cached refresh replaced last request time")
 		}
-		now = now.Add(5 * time.Minute)
 	}
 
 	want := map[string]int{
 		"/weather/v1/current/22.54/114.06":      7,
 		"/weather/v1/daily/22.54/114.06":        2,
-		"/v7/minutely/5m":                       7,
+		"/v7/minutely/5m":                       13,
 		"/weatheralert/v1/current/22.54/114.06": 13,
 	}
 	if !reflect.DeepEqual(requests, want) {

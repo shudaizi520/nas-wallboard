@@ -137,3 +137,43 @@ func TestWeatherRemindersOnlyDeduplicateOverlappingRainWindows(t *testing.T) {
 		})
 	}
 }
+
+func TestMinuteRainOnlyReplacesTheSameHourlyRain(t *testing.T) {
+	now := time.Date(2026, 12, 15, 18, 15, 0, 0, time.FixedZone("CST", 8*3600))
+	w := calmTurningWeather(now.Truncate(time.Hour))
+	w.Hourly[0].Condition, w.Hourly[0].ConditionCode = "小雨", "305"
+	w.RainSummary = "当前可能有雨"
+	w.RainPoints = []model.RainPoint{{At: now, Amount: .2}, {At: now.Add(5 * time.Minute), Amount: .2}, {At: now.Add(10 * time.Minute), Amount: .2}}
+	a, _ := buildReminderActivity(t, w, now)
+	if !strings.Contains(a.Detail, "19时可能有雨") {
+		t.Fatalf("a separate later hour was suppressed: %s", a.Detail)
+	}
+	w.RainPoints = append(w.RainPoints, model.RainPoint{At: w.Hourly[0].At, Amount: .15})
+	a, _ = buildReminderActivity(t, w, now)
+	if a.Detail != "当前可能有雨" {
+		t.Fatalf("an overlapping hour repeated: %s", a.Detail)
+	}
+	w.Hourly[0].Condition, w.Hourly[0].ConditionCode = "雷阵雨", "302"
+	a, _ = buildReminderActivity(t, w, now)
+	if !strings.Contains(a.Detail, "19时可能有雨") || (*a.ForecastHours)[0].Icon != "weather-storm" {
+		t.Fatalf("near rain hid the thunderstorm: %s", a.Detail)
+	}
+}
+
+func TestHourlyIndependentBandsAndMidnightRange(t *testing.T) {
+	now := time.Date(2026, 12, 15, 20, 0, 0, 0, time.FixedZone("CST", 8*3600))
+	w := calmTurningWeather(now)
+	for _, i := range []int{2, 3, 4, 8} {
+		w.Hourly[i].Condition, w.Hourly[i].ConditionCode = "小雨", "305"
+	}
+	a, _ := buildReminderActivity(t, w, now)
+	if a.Detail != "23–次日1时可能有雨\n次日5时可能有雨" {
+		t.Fatalf("rain range lost across midnight: %s", a.Detail)
+	}
+	labels := turningLabels(t, w, now)
+	for _, label := range []string{"21时", "23时", "次日1时", "次日5时"} {
+		if !containsLabel(labels, label) {
+			t.Fatalf("missing %s from %v", label, labels)
+		}
+	}
+}
