@@ -130,7 +130,7 @@ for (const theme of ['free','tiles']) test(`${theme} static light follows solar 
   const panel = page.locator('.glass-panel[data-ready=true]');
   await expect(panel).toBeVisible();
   await page.evaluate(async data => {
-    const {createThemeRenderer} = await import('/themes.js?v=4');
+    const {createThemeRenderer} = await import('/themes.js?v=5');
     window.testRenderer = createThemeRenderer(document.querySelector('.glass-panel'));
     window.example = data;
   }, {...fixture,activities:[{...fixture.activities[0],forecast_days:days,

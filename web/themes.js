@@ -119,10 +119,10 @@ function weatherBlock(w, isB) {
   return `<div class="current tile">${weatherSymbol(w, true)}${current}<div data-reminder></div></div>${hoursBlock(w.forecastHours, isB)}`;
 }
 
-function row(item, label, value) {
-  return `<div class="extra" data-tone="${item.valueTone || item.tone}"><span>${glyph(item.icon)} ${esc(label)}</span><span>${esc(value)}</span></div>`;
-}
-function systemBlock(data, isB) {
+function systemBlock(data, isB, bind) {
+  function row(item, label, value) {
+    return `<div class="extra" data-tone="${item.valueTone || item.tone}"><span>${glyph(item.icon)} ${esc(label)}</span><span ${bind(value)}></span></div>`;
+  }
   const find = (id) => data.metrics.find((m) => m.id === id);
   const cpu = find('cpu'),
     disk = find('disk_temperature'),
@@ -130,11 +130,11 @@ function systemBlock(data, isB) {
   const fan = data.activities.find((a) => a.id === 'fan');
   const rates = net?.value.match(/^↓\s*(.*?)\s+↑\s*(.*)$/);
   const flow = rates
-    ? `<div class="flow" data-tone="${net.tone}"><span>${glyph('arrow')}${esc(rates[1])}</span><span>${glyph('arrow')}${esc(rates[2])}</span></div>`
+    ? `<div class="flow" data-tone="${net.tone}"><span ${bind(rates[1])}>${glyph('arrow')}</span><span ${bind(rates[2])}>${glyph('arrow')}</span></div>`
     : net
       ? row(net, '实时网速', net.value)
       : '';
-  const title = `<div class="syshead"><span class="name" data-tone="${data.connectionTone}">NAS</span><small>${esc(data.uptime)}</small>${data.nasPower ? `<span class="power">${glyph('power')}${esc(data.nasPower)}</span>` : ''}</div>`;
+  const title = `<div class="syshead"><span class="name" data-tone="${data.connectionTone}">NAS</span><small ${bind(data.uptime)}></small>${data.nasPower ? `<span class="power" ${bind(data.nasPower)}>${glyph('power')}</span>` : ''}</div>`;
   const more = data.metrics
     .filter((m) => !['cpu', 'disk_temperature', 'network'].includes(m.id))
     .map((m) => row(m, METRIC_LABELS.get(m.id) || m.id, m.value))
@@ -147,7 +147,7 @@ function systemBlock(data, isB) {
         cols
           .map(
             (m) =>
-              `<div><small>${esc(METRIC_LABELS.get(m.id) || m.title || '风扇')}</small><strong data-tone="${m.tone}">${esc(m.value)}</strong></div>`,
+              `<div><small>${esc(METRIC_LABELS.get(m.id) || m.title || '风扇')}</small><strong data-tone="${m.tone}" ${bind(m.value)}></strong></div>`,
           )
           .join('') +
         '</div>'
@@ -156,32 +156,51 @@ function systemBlock(data, isB) {
     inside =
       '<div class="chips">' +
       (disk
-        ? `<span class="metric" data-tone="${disk.tone}">${glyph('disk')}机械硬盘　${esc(disk.value)}</span>`
+        ? `<span class="metric" data-tone="${disk.tone}" ${bind('机械硬盘　' + disk.value)}>${glyph('disk')}</span>`
         : '') +
-      (fan ? `<span class="fan" data-tone="${fan.tone}">${glyph('fan')}${esc(fan.value)}</span>` : '') +
+      (fan ? `<span class="fan" data-tone="${fan.tone}" ${bind(fan.value)}>${glyph('fan')}</span>` : '') +
       '</div>';
   }
   const extra = data.activities
     .filter((a) => a.id !== 'weather' && a.id !== 'fan')
     .map((a) => {
       const progress = a.progress
-        .map((p) => `<progress max="100" value="${Math.max(0, Math.min(100, p))}"></progress>`)
+        .map((p) => `<progress max="100" ${bind(p)}></progress>`)
         .join('');
       return (
         row(a, a.title || a.value, a.title ? a.value : '') +
-        (a.detail ? `<small class="detail">${esc(a.detail)}</small>` : '') +
+        (a.detail ? `<small class="detail" ${bind(a.detail)}></small>` : '') +
         progress
       );
     })
     .join('');
   return `<div class="nas tile">${title}${inside}${flow}${more}${extra}</div>`;
 }
-function cpuBlock(cpu, isB) {
+function cpuBlock(cpu, isB, bind) {
   if (isB || !cpu) return '';
   const [load, heat] = cpu.value.split(/\s*·\s*/);
   const percent = load.match(/^([\d.]+)%$/);
   if (!percent) return `<div class="tile cpu" data-tone="${cpu.tone}">处理器　${esc(cpu.value)}</div>`;
-  return `<div class="cpu tile" data-tone="${cpu.tone}"><div class="ring"><svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="26" fill="none" stroke="#bbdaef22" stroke-width="4"/><circle cx="30" cy="30" r="26" pathLength="100" transform="rotate(-90 30 30)" fill="none" stroke="#89edcf" stroke-linecap="round" stroke-width="4" stroke-dasharray="${Math.min(100, parseFloat(load))} 100"/></svg><span>${esc(load)}</span></div><div><small>处理器</small><strong>${esc(heat)}</strong></div></div>`;
+  return `<div class="cpu tile" data-tone="${cpu.tone}"><div class="ring"><svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="26" fill="none" stroke="#bbdaef22" stroke-width="4"/><circle cx="30" cy="30" r="26" pathLength="100" transform="rotate(-90 30 30)" fill="none" stroke="#89edcf" stroke-linecap="round" stroke-width="4" ${bind(Math.min(100, parseFloat(load)) + ' 100')}/></svg><span ${bind(load)}></span></div><div><small>处理器</small><strong ${bind(heat)}></strong></div></div>`;
+}
+
+// Numeric updates reuse the text nodes next to icons, the CPU ring and progress
+// bars. Bind again only when the template changes (e.g. a fan appears).
+function readingUpdates(section) {
+  return Array.from(section.querySelectorAll('[data-reading]'), (node) => {
+    const index = Number(node.dataset.reading);
+    const attr = node.localName === 'circle' ? 'stroke-dasharray' : node.localName === 'progress' ? 'value' : '';
+    if (attr) {
+      return (values) => {
+        if (node.getAttribute(attr) !== values[index]) node.setAttribute(attr, values[index]);
+      };
+    }
+    const text = node.lastChild?.nodeType === Node.TEXT_NODE
+      ? node.lastChild : node.appendChild(document.createTextNode(''));
+    return (values) => {
+      if (text.data !== values[index]) text.data = values[index];
+    };
+  });
 }
 
 export function createThemeRenderer(panel) {
@@ -190,7 +209,8 @@ export function createThemeRenderer(panel) {
   const status = content.querySelector('.status');
   const reminder = document.createElement('div');
   reminder.className = 'reminders';
-  let previous = '', previousWeather = '';
+  let previousWeather = '', previousCPU = '', previousNAS = '';
+  let updates = [];
   function render(raw, theme) {
     const isB = theme === 'free';
     if (!isB && theme !== 'tiles') {
@@ -199,7 +219,8 @@ export function createThemeRenderer(panel) {
         section.replaceChildren();
         panel.classList.remove('themed');
         content.hidden = true;
-        previous = previousWeather = '';
+        previousWeather = '';
+        updates = [];
       }
       return false;
     }
@@ -210,36 +231,43 @@ export function createThemeRenderer(panel) {
     }
     const data = normalizeDashboard(raw);
     const weather = data.activities.find((a) => a.id === 'weather');
-    panel.style.setProperty('--panel-width', data.width + 'px');
-    status.textContent =
-      data.dataStatus || (!data.metrics.length && !data.activities.length ? '等待 NAS 数据' : '');
-    status.hidden = !status.textContent;
-    const key = JSON.stringify([theme, data]);
-    if (previous !== key) {
-      // Preserve artwork and the reminder rotation across NAS-only refreshes.
-      const weatherKey = JSON.stringify([theme, weather]);
-      const cpu = cpuBlock(data.metrics.find((m) => m.id === 'cpu'), isB);
-      if (previousWeather === weatherKey) {
-        const currentCPU = section.querySelector('.cpu');
-        if (currentCPU) currentCPU.outerHTML = cpu;
-        else if (cpu) section.insertAdjacentHTML('afterbegin', cpu);
-        section.querySelector('.nas').outerHTML = systemBlock(data, isB);
-      } else {
+    const width = data.width + 'px';
+    const widthChanged = panel.style.getPropertyValue('--panel-width') !== width;
+    if (widthChanged) panel.style.setProperty('--panel-width', width);
+    const message = data.dataStatus || (!data.metrics.length && !data.activities.length ? '等待 NAS 数据' : '');
+    const statusChanged = status.textContent !== message;
+    if (statusChanged) status.textContent = message;
+    if (status.hidden !== !message) status.hidden = !message;
+
+    const values = [];
+    const bind = (value) => `data-reading="${values.push(String(value ?? '')) - 1}"`;
+    const cpu = cpuBlock(data.metrics.find((m) => m.id === 'cpu'), isB, bind);
+    const nas = systemBlock(data, isB, bind);
+    const weatherKey = JSON.stringify([theme, weather]);
+    const layoutChanged = previousWeather !== weatherKey || previousCPU !== cpu || previousNAS !== nas;
+    if (layoutChanged) {
+      if (previousWeather !== weatherKey) {
         content.className = 'theme-content ' + theme;
         section.dataset.sky = weather?.icon || '';
         section.dataset.light = weather?.lightPhase || '';
-        section.innerHTML =
-          weatherBlock(weather, isB) +
-          cpu +
-          (weather ? daysBlock(weather, isB) : '') +
-          systemBlock(data, isB);
+        section.innerHTML = weatherBlock(weather, isB) + cpu + (weather ? daysBlock(weather, isB) : '') + nas;
         if (weather) {
           section.querySelector('[data-reminder]').replaceWith(reminder);
           setWeatherReminders(reminder, weather);
           reminder.hidden = !weather.detail;
         } else stopWeatherReminders(reminder);
-        previousWeather = weatherKey;
+      } else {
+        if (previousCPU !== cpu) {
+          const currentCPU = section.querySelector('.cpu');
+          if (currentCPU) currentCPU.outerHTML = cpu;
+          else if (cpu) section.insertAdjacentHTML('afterbegin', cpu);
+        }
+        if (previousNAS !== nas) section.querySelector('.nas').outerHTML = nas;
       }
+      updates = readingUpdates(section);
+      previousWeather = weatherKey;
+      previousCPU = cpu;
+      previousNAS = nas;
       // The dashboard CSP disallows inline style attributes. Apply only calculated chart values.
       for (const node of section.querySelectorAll('[data-vars]')) {
         for (const pair of node.dataset.vars.split(';')) {
@@ -248,10 +276,11 @@ export function createThemeRenderer(panel) {
         }
         node.removeAttribute('data-vars');
       }
-      previous = key;
     }
-    panel.dataset.ready = 'true';
-    panel.dispatchEvent(new Event('wallboard:rendered'));
+    for (const update of updates) update(values);
+    if (panel.dataset.ready !== 'true') panel.dataset.ready = 'true';
+    const readingsOnly = !layoutChanged && !widthChanged && !statusChanged;
+    panel.dispatchEvent(new CustomEvent('wallboard:rendered', {detail: {readingsOnly}}));
     return true;
   }
   function failed() {
@@ -261,7 +290,7 @@ export function createThemeRenderer(panel) {
     stopWeatherReminders(reminder);
     reminder.querySelector('.weather-reminder-carousel')?.remove();
     section.querySelectorAll('.name').forEach((n) => (n.dataset.tone = 'bad'));
-    previous = previousWeather = '';
+    previousWeather = '';
     return true;
   }
   return { render, failed };

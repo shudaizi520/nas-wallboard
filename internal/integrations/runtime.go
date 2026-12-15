@@ -204,7 +204,8 @@ func buildCollector(options RuntimeOptions, id string, metadata integration.Meta
 				return err
 			}
 			if !initialized {
-				options.Store.SetHome(model.FanStatus{Enabled: true, Name: cfg.FanName, State: "unavailable", RemindAfterSeconds: int64(cfg.RemindAfter.Duration / time.Second)}, nil)
+				// A new collector has not yet confirmed the device is offline.
+				options.Store.SetHome(model.FanStatus{Enabled: true, Name: cfg.FanName, RemindAfterSeconds: int64(cfg.RemindAfter.Duration / time.Second)}, nil)
 				initialized = true
 			}
 			value, err := client.CurrentFan(ctx)

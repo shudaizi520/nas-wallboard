@@ -729,3 +729,30 @@ func TestDashboardOnlyServesCurrentThemes(t *testing.T) {
 		}
 	}
 }
+
+func TestFanHiddenOnlyAfterFiveMinutesOfConfirmedUnavailability(t *testing.T) {
+	start := time.Unix(200, 0)
+	module := model.Module[model.FanStatus]{Data: model.FanStatus{Enabled: true, State: "unavailable", UnavailableSince: start}}
+	now := start.Add(6 * time.Minute)
+	module.UpdatedAt = start.Add(5*time.Minute - time.Second)
+	if _, ok := fanActivity(module, now); !ok {
+		t.Fatal("hid without confirmation")
+	}
+	module.UpdatedAt = start.Add(5 * time.Minute)
+	if _, ok := fanActivity(module, now); ok {
+		t.Fatal("persistent offline fan still visible")
+	}
+	module.Stale = true
+	if _, ok := fanActivity(module, now); !ok {
+		t.Fatal("hid stale telemetry")
+	}
+	module.Stale, module.Error = false, "timeout"
+	if _, ok := fanActivity(module, now); !ok {
+		t.Fatal("hid collection error")
+	}
+	module.Error = ""
+	module.Data = model.FanStatus{Enabled: true, Available: true, State: "on"}
+	if activity, ok := fanActivity(module, now); !ok || activity.Value != "开启" {
+		t.Fatal("fan failed to return")
+	}
+}

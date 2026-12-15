@@ -227,6 +227,7 @@ type ReplicationStatus struct {
 }
 
 type FanStatus struct {
+	UnavailableSince   time.Time  `json:"-"`
 	Enabled            bool       `json:"enabled"`
 	Available          bool       `json:"available"`
 	Name               string     `json:"name,omitempty"`
@@ -239,8 +240,11 @@ type FanStatus struct {
 }
 
 type PowerStatus struct {
-	Available bool    `json:"available"`
-	Watts     float64 `json:"watts"`
+	// Source timestamps are independent of the wallboard's polling clock.
+	LastReported string  `json:"last_reported,omitempty"`
+	LastUpdated  string  `json:"last_updated,omitempty"`
+	Available    bool    `json:"available"`
+	Watts        float64 `json:"watts"`
 }
 
 type DownloadStatus struct {

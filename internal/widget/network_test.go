@@ -75,3 +75,42 @@ func TestNetworkInterfaceRejectsPathAndControlCharacters(t *testing.T) {
 		}
 	}
 }
+
+func TestInstallationNetworkDefaultHonorsManualAndAutoSelections(t *testing.T) {
+	store, err := persist.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(func(s *persist.State) error {
+		s.Integrations = []persist.Integration{{ID: "nas", Type: "truenas", Enabled: true}}
+		s.Widgets = []persist.Widget{{ID: "network-1", DefinitionID: "network", IntegrationID: "nas", Enabled: true}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WALLBOARD_DEFAULT_NETWORK_INTERFACE", "eno2")
+	registry, err := BuiltInRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(registry, store)
+	check := func(want string) {
+		t.Helper()
+		got, err := service.DashboardConfig(config.DashboardConfig{})
+		if err != nil || len(got.Metrics) != 1 || got.Metrics[0].Interface != want || service.Layout().Widgets[0].Config["interface"] != want {
+			t.Fatalf("want interface %q in editor and dashboard, got %#v, %v", want, got, err)
+		}
+	}
+	check("eno2")
+	if _, set := store.Snapshot().Widgets[0].Config["interface"]; set {
+		t.Fatal("reading default changed saved settings")
+	}
+	for _, id := range []string{"br0", ""} {
+		layout := service.Layout()
+		layout.Widgets[0].Config["interface"] = id
+		if err := service.Update(layout); err != nil {
+			t.Fatal(err)
+		}
+		check(id)
+	}
+}

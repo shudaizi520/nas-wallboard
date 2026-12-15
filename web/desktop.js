@@ -25,6 +25,7 @@ export function startDesktopMode({window, document, ResizeObserver}) {
     ? Math.min(requestedLimit, MAX_HEIGHT) : LEGACY_MAX_HEIGHT;
 
   const post = (message) => window.chrome?.webview?.postMessage(message);
+  let reportedSize;
   let reportedVersion = null;
   let failureReported = false;
   const renderFailed = () => {
@@ -34,24 +35,37 @@ export function startDesktopMode({window, document, ResizeObserver}) {
   };
   const reportOverflow = (height = panel.getBoundingClientRect().height) => {
     if (overflowNotice) {
-      overflowNotice.hidden = panel.dataset?.ready !== 'true' || height <= window.innerHeight;
+      const hidden = panel.dataset?.ready !== 'true' || height <= window.innerHeight;
+      if (overflowNotice.hidden !== hidden) overflowNotice.hidden = hidden;
     }
   };
   const viewportResized = () => reportOverflow();
   const reportSize = () => {
     const bounds = panel.getBoundingClientRect();
     reportOverflow(bounds.height);
-    post({
+    const size = {
       type: 'resize',
       width: clampRounded(bounds.width, MIN_WIDTH, MAX_WIDTH),
       height: clampRounded(Math.ceil(bounds.height), MIN_HEIGHT, maxHeight),
       ready: panel.dataset?.ready === 'true',
-    });
+    };
+    if (!reportedSize || size.ready !== reportedSize.ready || size.width !== reportedSize.width || size.height !== reportedSize.height) {
+      post(size);
+      reportedSize = size;
+    }
+    reportVersion();
+  };
+  const reportVersion = () => {
     const version = normalizeReleaseVersion(panel.dataset?.serverVersion);
     if (panel.dataset?.ready === 'true' && version && version !== reportedVersion) {
       reportedVersion = version;
       post({type:'version', version});
     }
+  };
+  // ResizeObserver handles later layout changes without forcing layout on every poll.
+  const rendered = (event) => {
+    if (reportedSize?.ready && event?.detail?.readingsOnly) reportVersion();
+    else reportSize();
   };
   const hostMessage = (event) => {
     if (event.data?.type !== 'movable') return;
@@ -60,7 +74,7 @@ export function startDesktopMode({window, document, ResizeObserver}) {
 
   const observer = new ResizeObserver(reportSize);
   observer.observe(panel);
-  panel.addEventListener('wallboard:rendered', reportSize);
+  panel.addEventListener('wallboard:rendered', rendered);
   window.addEventListener?.('resize', viewportResized);
   window.chrome?.webview?.addEventListener?.('message', hostMessage);
   window.addEventListener?.('error', renderFailed);
@@ -69,7 +83,7 @@ export function startDesktopMode({window, document, ResizeObserver}) {
 
   return () => {
     observer.disconnect();
-    panel.removeEventListener('wallboard:rendered', reportSize);
+    panel.removeEventListener('wallboard:rendered', rendered);
     window.removeEventListener?.('resize', viewportResized);
     window.chrome?.webview?.removeEventListener?.('message', hostMessage);
     window.removeEventListener?.('error', renderFailed);
