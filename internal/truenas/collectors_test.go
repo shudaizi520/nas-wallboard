@@ -71,7 +71,7 @@ func TestCollectSystemUsesSanitizedFieldsAndFallbacks(t *testing.T) {
 	}
 }
 
-func TestCollectRealtimeNormalizesMemoryAndStartsRatesAtZero(t *testing.T) {
+func TestCollectRealtimeAveragesLoadAndRatesButUsesLatestMemoryAndHeat(t *testing.T) {
 	caller := &fixtureCaller{responses: map[string][]json.RawMessage{
 		"reporting.netdata_graphs":   {fixture(t, "reporting_graphs")},
 		"system.info":                {fixture(t, "system")},
@@ -84,11 +84,11 @@ func TestCollectRealtimeNormalizesMemoryAndStartsRatesAtZero(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CollectRealtime() error = %v", err)
 	}
-	if got.CPUPercent != 14 || got.MemoryTotalBytes != 34359738368 || got.MemoryUsedBytes != 26359738368 {
+	if got.CPUPercent != 13.25 || got.MemoryTotalBytes != 34359738368 || got.MemoryUsedBytes != 26359738368 {
 		t.Fatalf("realtime = %#v", got)
 	}
-	if got.NetworkRxBps != 1_000_000 || got.NetworkTxBps != 500_000 {
-		t.Fatalf("rates = %v/%v, want 1000000/500000", got.NetworkRxBps, got.NetworkTxBps)
+	if got.NetworkRxBps != 750_000 || got.NetworkTxBps != 375_000 {
+		t.Fatalf("rates = %v/%v, want 750000/375000", got.NetworkRxBps, got.NetworkTxBps)
 	}
 	encoded, _ := json.Marshal(got)
 	if !strings.Contains(string(encoded), `"cpu_temperature_celsius":47`) {
@@ -97,7 +97,7 @@ func TestCollectRealtimeNormalizesMemoryAndStartsRatesAtZero(t *testing.T) {
 	if !reflect.DeepEqual(caller.calls, []string{"reporting.netdata_graphs", "system.info", "reporting.netdata_get_data"}) {
 		t.Fatalf("calls = %#v", caller.calls)
 	}
-	if len(caller.params[2]) != 2 {
+	if len(caller.params[2]) != 2 || caller.params[2][1].(map[string]any)["start"] != int64(188) {
 		t.Fatalf("netdata params = %#v, want graphs and time query", caller.params[2])
 	}
 }

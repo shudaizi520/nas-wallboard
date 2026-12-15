@@ -191,12 +191,17 @@ func (s *Service) layout(state persist.State) Layout {
 		if definition.IntegrationType != "" && sources[item.IntegrationID] != definition.IntegrationType {
 			continue
 		}
+		item.Config = cloneMap(item.Config)
+		// Only inherit the installation default for an unset interface.
+		// The explicit empty string means the user selected automatic mode.
+		if _, set := item.Config["interface"]; definition.ID == "network" && !set {
+			if id, ok := definition.Defaults["interface"]; ok {
+				item.Config["interface"] = id
+			}
+		}
 		retained = append(retained, item)
 	}
 	widgets = retained
-	for index := range widgets {
-		widgets[index].Config = cloneMap(widgets[index].Config)
-	}
 	sort.SliceStable(widgets, func(i, j int) bool { return widgets[i].Order < widgets[j].Order })
 	for index := range widgets {
 		widgets[index].Order = index

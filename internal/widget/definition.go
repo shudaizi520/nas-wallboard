@@ -1,6 +1,9 @@
 package widget
 
 import (
+	"os"
+
+	"example.com/nas-wallboard/internal/config"
 	"example.com/nas-wallboard/internal/integration"
 	"example.com/nas-wallboard/internal/persist"
 )
@@ -30,6 +33,10 @@ type Definition struct {
 
 func BuiltInRegistry() (*Registry, error) {
 	registry := NewRegistry()
+	networkDefaults := map[string]any{}
+	if id := os.Getenv("WALLBOARD_DEFAULT_NETWORK_INTERFACE"); id != "" && config.ValidNetworkInterface(id) {
+		networkDefaults["interface"] = id
+	}
 	definitions := []Definition{
 		{ID: "cpu", LegacyType: "cpu", IntegrationType: "truenas", Placement: PlacementMetric, Label: "处理器", Visibility: VisibilityAlways, Defaults: map[string]any{}},
 		{ID: "cpu_temperature", LegacyType: "cpu_temperature", IntegrationType: "truenas", Placement: PlacementMetric, Label: "处理器温度", Visibility: VisibilityAlways, Defaults: map[string]any{}},
@@ -41,7 +48,7 @@ func BuiltInRegistry() (*Registry, error) {
 		}, AllowMultiple: true, Defaults: map[string]any{}},
 		{ID: "network", LegacyType: "network", IntegrationType: "truenas", Placement: PlacementMetric, Label: "实时网速", Visibility: VisibilityAlways, Fields: []integration.Field{
 			{Key: "interface", Kind: integration.FieldText, Label: "NAS 网络接口", Help: "显示 NAS 所选接口的接收/发送流量，不是路由器总流量或手机流量。自动模式每次选择收发总量最高的同一接口；固定接口缺失或数据不完整时显示不可用。"},
-		}, Defaults: map[string]any{}},
+		}, Defaults: networkDefaults},
 		{ID: "pool_capacity", LegacyType: "pool_capacity", IntegrationType: "truenas", Placement: PlacementMetric, Label: "存储池容量", Visibility: VisibilityAlways, Fields: []integration.Field{
 			{Key: "name", Kind: integration.FieldText, Label: "存储池名称", Help: "留空时显示第一个存储池。"},
 			integerField("warning_percent", "提醒阈值", "使用率达到该百分比时显示提醒色。", 1, 99),

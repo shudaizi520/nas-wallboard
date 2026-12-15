@@ -64,14 +64,15 @@ func TestCurrentPowerMapsWattsFromConfiguredSensor(t *testing.T) {
 		if got := request.Header.Get("Authorization"); got != "Bearer ha-test-token" {
 			t.Errorf("Authorization = %q", got)
 		}
-		_, _ = w.Write([]byte(`{"state":"38","attributes":{"unit_of_measurement":"W","friendly_name":"NAS power"}}`))
+		_, _ = w.Write([]byte(`{"state":"38","last_reported":"2026-12-15T19:00:15+08:00","last_updated":"2026-12-15T19:00:00+08:00","attributes":{"unit_of_measurement":"W","friendly_name":"NAS power"}}`))
 	}))
 	defer server.Close()
 
 	cfg := testConfig(server.URL)
 	cfg.PowerEntityID = "sensor.nas_power"
 	status, err := New(cfg, "ha-test-token", server.Client()).CurrentPower(context.Background())
-	if err != nil || !status.Available || status.Watts != 38 {
+	if err != nil || !status.Available || status.Watts != 38 ||
+		status.LastReported != "2026-12-15T11:00:15Z" || status.LastUpdated != "2026-12-15T11:00:00Z" {
 		t.Fatalf("CurrentPower() = %#v, %v", status, err)
 	}
 }
@@ -186,4 +187,17 @@ func TestCurrentFanHonorsContextAndRejectsOversizedResponses(t *testing.T) {
 			t.Fatalf("oversized error = %v", err)
 		}
 	})
+}
+
+func TestPowerDoesNotInventSourceTimes(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"state":"0.036","last_changed":"2026-12-10T12:00:00Z","last_updated":"invalid","attributes":{"unit_of_measurement":"kW"}}`))
+	}))
+	defer server.Close()
+	cfg := testConfig(server.URL)
+	cfg.PowerEntityID = "sensor.nas_power"
+	status, err := New(cfg, "test", server.Client()).CurrentPower(context.Background())
+	if err != nil || status.Watts != 36 || status.LastReported != "" || status.LastUpdated != "" {
+		t.Fatalf("unexpected power reading: %#v, %v", status, err)
+	}
 }

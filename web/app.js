@@ -1,6 +1,6 @@
-import { createPoller, visibleRefreshInterval } from './poller.js';
+import { createPoller } from './poller.js';
 import { renderDashboard, renderFetchError } from './view.js?v=30';
-import { createThemeRenderer } from './themes.js?v=4';
+import { createThemeRenderer } from './themes.js?v=5';
 
 const root = document;
 const themes = createThemeRenderer(root.querySelector('.glass-panel'));
@@ -40,7 +40,8 @@ async function fetchDashboard() {
     if (!response.ok) throw new Error(`dashboard ${response.status}`);
     const view = await response.json();
     const panel = root.querySelector('.glass-panel');
-    if (panel) panel.dataset.serverVersion = response.headers.get('X-Wallboard-Version') || '';
+    const version = response.headers.get('X-Wallboard-Version') || '';
+    if (panel && panel.dataset.serverVersion !== version) panel.dataset.serverVersion = version;
     return view;
   } finally {
     window.clearTimeout(timeout);
@@ -51,8 +52,6 @@ const poller = createPoller({
   fetchStatus: fetchDashboard,
   onData: showDashboard,
   onError: () => { if (!themes.failed()) renderFetchError(root); },
-  visibleEvery: visibleRefreshInterval(window.location.search),
-  hiddenEvery: 60_000,
 });
 
 poller.start();

@@ -77,7 +77,7 @@ test('loading dimensions stay provisional until configured dashboard renders', (
   fake.panel.rect = {width:560,height:80};
   const stop=startDesktopMode(fake);
   fake.resize();
-  assert.deepEqual(fake.messages.map((message)=>message.ready),[false,false]);
+  assert.deepEqual(fake.messages.map((message)=>message.ready),[false]);
   fake.panel.dataset.ready='true';
   fake.panel.rect={width:360,height:340};
   const rendered=fake.listeners.get('wallboard:rendered');
@@ -141,4 +141,22 @@ test('desktop bridge contains no duplicate dashboard copy or markup', async () =
   for (const forbidden of ['处理器', '机械硬盘', '实时网速', '天气', '<section', 'innerHTML']) {
     assert.equal(source.includes(forbidden), false, `desktop.js duplicates ${forbidden}`);
   }
+});
+
+test('stable desktop skips repeated measurements and resize messages but still reports version changes', () => {
+  const fake = harness();
+  fake.panel.dataset.ready = 'true';
+  const stop = startDesktopMode(fake);
+  const rendered = fake.listeners.get('wallboard:rendered');
+  fake.resize();
+  fake.panel.getBoundingClientRect = () => assert.fail('forced layout for a numeric update');
+  const update = {detail: {readingsOnly: true}};
+  rendered(update);
+  fake.panel.dataset.serverVersion = 'v1.0.32';
+  rendered(update);
+  assert.deepEqual(fake.messages, [
+    {type:'resize',width:300,height:185,ready:true},
+    {type:'version',version:'v1.0.32'},
+  ]);
+  stop();
 });

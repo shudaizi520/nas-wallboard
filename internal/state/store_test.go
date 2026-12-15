@@ -273,3 +273,31 @@ func TestStoreKeepsMemoryAndReplicationLastGoodValuesIndependently(t *testing.T)
 		t.Fatalf("replication = %#v", snapshot.Replication)
 	}
 }
+
+func TestFanUnavailableRequiresContinuousSuccessfulReports(t *testing.T) {
+	now := time.Unix(100, 0)
+	store := testStore(&now)
+	offline := model.FanStatus{Enabled: true, Name: "风扇", State: "unavailable"}
+	report := func(expected time.Time) {
+		t.Helper()
+		store.SetHome(offline, nil)
+		if got := store.Snapshot().Home.Data.UnavailableSince; !got.Equal(expected) {
+			t.Fatalf("unavailable since %v, want %v", got, expected)
+		}
+	}
+	start := now
+	for i := 0; i <= 20; i++ {
+		report(start)
+		now = now.Add(15 * time.Second)
+	}
+	store.SetHome(model.FanStatus{}, errors.New("timeout"))
+	report(now)
+	now = now.Add(5 * time.Minute)
+	report(now)
+	now = now.Add(15 * time.Second)
+	offline.Name = "另一个风扇"
+	report(now)
+	store.SetHome(model.FanStatus{Enabled: true, Available: true, State: "on", Name: offline.Name}, nil)
+	now = now.Add(15 * time.Second)
+	report(now)
+}

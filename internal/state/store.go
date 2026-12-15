@@ -186,7 +186,17 @@ func (s *Store) SetWeather(value model.WeatherStatus, err error) {
 func (s *Store) SetHome(value model.FanStatus, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	setModule(&s.home, cloneFanStatus(value), err, s.now())
+	now := s.now()
+	value.UnavailableSince = time.Time{}
+	if err == nil && value.Enabled && !value.Available && value.State == "unavailable" {
+		previous := s.home.Data
+		value.UnavailableSince = now
+		if previous.Name == value.Name && !previous.UnavailableSince.IsZero() && s.home.Error == "" &&
+			!now.Before(s.home.UpdatedAt) && !stale(now, s.home.UpdatedAt, s.staleAfter.Home) {
+			value.UnavailableSince = previous.UnavailableSince
+		}
+	}
+	setModule(&s.home, cloneFanStatus(value), err, now)
 }
 
 func (s *Store) SetHomePower(value model.PowerStatus, err error) {

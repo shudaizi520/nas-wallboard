@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createPoller, visibleRefreshInterval } from './poller.js';
+import { createPoller } from './poller.js';
 
 function deferred() {
   let resolve;
@@ -55,10 +55,15 @@ async function settle() {
   await Promise.resolve();
 }
 
-test('desktop mode refreshes less often than the interactive page', () => {
-  assert.equal(visibleRefreshInterval('?desktop=1'), 15_000);
-  assert.equal(visibleRefreshInterval(''), 5_000);
-  assert.equal(visibleRefreshInterval('?desktop=0'), 5_000);
+test('visible dashboard reads the cache every five seconds by default', async () => {
+  const environment = fakeEnvironment();
+  const poller = createPoller({
+    fetchStatus: async () => ({}), onData() {}, onError() {}, environment,
+  });
+  poller.start();
+  await settle();
+  assert.deepEqual(environment.delays, [5_000]);
+  poller.stop();
 });
 
 test('failed fetch keeps the last good data', async () => {

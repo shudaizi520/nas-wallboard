@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -221,7 +222,8 @@ func (c *Collectors) CollectRealtime(ctx context.Context) (model.RealtimeStatus,
 		graphs = append(graphs, map[string]any{"name": "interface", "identifier": identifier})
 	}
 	now := c.now().Unix()
-	start := now - 10
+	// Allow two seconds for Netdata to publish the newest samples.
+	start := now - 12
 	if start < 1 {
 		start = 1
 	}
@@ -253,8 +255,8 @@ func (c *Collectors) CollectRealtime(ctx context.Context) (model.RealtimeStatus,
 	for _, graph := range raw {
 		switch graph.Name {
 		case "cpu":
-			if value, found := latestMetric(graph, "cpu"); found {
-				cpu = clampPercent(value)
+			if values, found := recentAverages(graph, 10, "cpu"); found {
+				cpu = clampPercent(values[0])
 				cpuFound = true
 			}
 		case "cputemp":
@@ -270,10 +272,11 @@ func (c *Collectors) CollectRealtime(ctx context.Context) (model.RealtimeStatus,
 			if _, requested := networkSamples[graph.Identifier]; !requested {
 				continue
 			}
-			rx, tx, found := latestNetworkPair(graph)
+			rates, found := recentAverages(graph, 5, "received", "sent")
 			if !found {
 				continue
 			}
+			rx, tx := rates[0], rates[1]
 			networkSamples[graph.Identifier] = model.NetworkInterfaceStatus{Identifier: graph.Identifier, RxBps: kilobitsToBytes(rx), TxBps: kilobitsToBytes(tx), Available: true}
 			if !networkFound || rx+tx > rxRate+txRate || (rx+tx == rxRate+txRate && graph.Identifier < selectedInterface) {
 				rxRate, txRate, selectedInterface = rx, tx, graph.Identifier
@@ -311,33 +314,63 @@ func (c *Collectors) CollectRealtime(ctx context.Context) (model.RealtimeStatus,
 	}, nil
 }
 
-// Both directions must come from one complete row, never different interfaces
-// or separate partially populated rows in the requested sample window.
-func latestNetworkPair(graph netdataWire) (float64, float64, bool) {
-	rxIndex, txIndex := -1, -1
-	for index, label := range graph.Legend {
-		if label == "received" {
-			rxIndex = index
-		}
-		if label == "sent" {
-			txIndex = index
+// Netdata rows are oldest first. Anchor each window to the last timestamp,
+// including empty rows, so gaps cannot pull old spikes into the average.
+// Without timestamps only the latest complete row is safe to use.
+func recentAverages(graph netdataWire, seconds int64, labels ...string) ([]float64, bool) {
+	columns := make([]int, len(labels))
+	for i, name := range labels {
+		columns[i] = slices.Index(graph.Legend, name)
+		if columns[i] < 0 {
+			return nil, false
 		}
 	}
-	if rxIndex < 0 || txIndex < 0 {
-		return 0, 0, false
-	}
-	for index := len(graph.Data) - 1; index >= 0; index-- {
-		row := graph.Data[index]
-		if rxIndex >= len(row) || txIndex >= len(row) || isNullJSON(row[rxIndex]) || isNullJSON(row[txIndex]) {
-			continue
+	clock := slices.Index(graph.Legend, "time")
+	var end int64
+	var count int
+	sums := make([]float64, len(columns))
+	values := make([]float64, len(columns))
+rows:
+	for i := len(graph.Data) - 1; i >= 0; i-- {
+		row := graph.Data[i]
+		if clock >= 0 {
+			if clock >= len(row) {
+				continue
+			}
+			at, err := strconv.ParseInt(string(row[clock]), 10, 64)
+			if err != nil || at <= 0 {
+				continue
+			}
+			if end == 0 {
+				end = at
+			}
+			if end-at >= seconds {
+				break
+			}
 		}
-		var rx, tx float64
-		if json.Unmarshal(row[rxIndex], &rx) != nil || json.Unmarshal(row[txIndex], &tx) != nil || rx < 0 || tx < 0 || math.IsNaN(rx) || math.IsNaN(tx) || math.IsInf(rx, 0) || math.IsInf(tx, 0) {
-			continue
+		// Include both traffic directions together or neither.
+		for j, column := range columns {
+			value, ok := metricValue(row, column)
+			if !ok {
+				continue rows
+			}
+			values[j] = value
 		}
-		return rx, tx, true
+		for j, value := range values {
+			sums[j] += value
+		}
+		count++
+		if clock < 0 {
+			break
+		}
 	}
-	return 0, 0, false
+	if count == 0 {
+		return nil, false
+	}
+	for i := range sums {
+		sums[i] /= float64(count)
+	}
+	return sums, true
 }
 
 func (c *Collectors) realtimeMetadata(ctx context.Context) ([]string, uint64, error) {
@@ -390,26 +423,18 @@ func latestCPUTemperature(graph netdataWire) (float64, bool) {
 	return latestMetric(graph, "cpu")
 }
 
-func latestMetric(graph netdataWire, name string) (float64, bool) {
-	index := -1
-	for i, label := range graph.Legend {
-		if label == name {
-			index = i
-			break
-		}
-	}
-	if index < 0 {
+func metricValue(row []json.RawMessage, column int) (float64, bool) {
+	if column < 0 || column >= len(row) || isNullJSON(row[column]) {
 		return 0, false
 	}
+	value, err := strconv.ParseFloat(string(row[column]), 64)
+	return value, err == nil && value >= 0 && !math.IsInf(value, 0)
+}
+
+func latestMetric(graph netdataWire, name string) (float64, bool) {
+	index := slices.Index(graph.Legend, name)
 	for i := len(graph.Data) - 1; i >= 0; i-- {
-		if index >= len(graph.Data[i]) {
-			continue
-		}
-		var value float64
-		if isNullJSON(graph.Data[i][index]) {
-			continue
-		}
-		if err := json.Unmarshal(graph.Data[i][index], &value); err == nil && value >= 0 && !math.IsNaN(value) && !math.IsInf(value, 0) {
+		if value, ok := metricValue(graph.Data[i], index); ok {
 			return value, true
 		}
 	}

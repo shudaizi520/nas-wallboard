@@ -31,13 +31,17 @@ test('ordinary weather reminders rotate every six seconds without extra requests
   await expect(current).toHaveText('紫外线很强 · 指数8');
   await expect(detail.locator('[role="group"]')).toHaveAccessibleName('天气提醒');
   const height=await page.locator('.glass-panel').evaluate(n=>n.getBoundingClientRect().height);
-  await page.clock.runFor(5999);await expect(current).toHaveText('紫外线很强 · 指数8');
-  await page.clock.runFor(1);await expect(current).toHaveText('18–19时可能有雨');
+  await page.clock.runFor(4999);
   expect(counts.dashboard).toBe(1);
+  await page.clock.runFor(1000);
+  await expect.poll(() => counts.dashboard).toBe(2);
+  await expect(current).toHaveText('紫外线很强 · 指数8');
+  await page.clock.runFor(1);await expect(current).toHaveText('18–19时可能有雨');
+  expect(counts.dashboard).toBe(2);
   expect(await page.locator('.glass-panel').evaluate(n=>n.getBoundingClientRect().height)).toBeCloseTo(height,1);
   await render(page,dashboard());
   await page.clock.runFor(6000);await expect(current).toHaveText('紫外线很强 · 指数8');
-  expect(counts.dashboard).toBe(1);
+  await expect.poll(() => counts.dashboard).toBe(3);
   expect(await page.evaluate(()=>window.reminderTimers.size)).toBe(1);
 });
 

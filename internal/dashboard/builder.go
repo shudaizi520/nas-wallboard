@@ -1154,6 +1154,11 @@ func fanActivity(module model.Module[model.FanStatus], now time.Time) (Activity,
 	if !fan.Enabled {
 		return Activity{}, false
 	}
+	// Only confirmed reports count. A stalled collector must remain visible.
+	if !module.Stale && module.Error == "" && fan.State == "unavailable" &&
+		!fan.UnavailableSince.IsZero() && module.UpdatedAt.Sub(fan.UnavailableSince) >= 5*time.Minute {
+		return Activity{}, false
+	}
 	title := firstNonEmpty(fan.Name, "风扇")
 	if module.Stale || module.Error != "" || !fan.Available || (fan.State != "on" && fan.State != "off") {
 		return Activity{ID: "fan", Icon: "fan", Tone: "bad", Title: title, Value: "不可用"}, true

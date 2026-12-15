@@ -99,13 +99,27 @@ func (c *Client) CurrentPower(ctx context.Context) (model.PowerStatus, error) {
 	default:
 		return model.PowerStatus{}, errors.New("invalid_response")
 	}
-	return model.PowerStatus{Available: true, Watts: value}, nil
+	return model.PowerStatus{
+		Available: true, Watts: value,
+		LastReported: sourceTime(entity.LastReported),
+		LastUpdated:  sourceTime(entity.LastUpdated),
+	}, nil
+}
+
+func sourceTime(raw string) string {
+	at, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil || at.IsZero() {
+		return ""
+	}
+	return at.UTC().Format(time.RFC3339Nano)
 }
 
 type entityState struct {
-	State       string         `json:"state"`
-	LastChanged string         `json:"last_changed"`
-	Attributes  map[string]any `json:"attributes"`
+	LastReported string         `json:"last_reported"`
+	LastUpdated  string         `json:"last_updated"`
+	State        string         `json:"state"`
+	LastChanged  string         `json:"last_changed"`
+	Attributes   map[string]any `json:"attributes"`
 }
 
 func (c *Client) currentEntity(ctx context.Context, entityID string) (entityState, error) {

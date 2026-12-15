@@ -11,10 +11,6 @@ function browserEnvironment() {
   };
 }
 
-export function visibleRefreshInterval(search = '') {
-  return new URLSearchParams(search).get('desktop') === '1' ? 15_000 : 5_000;
-}
-
 export function createPoller({
   fetchStatus,
   onData,
