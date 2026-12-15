@@ -99,6 +99,17 @@ for (const theme of ['free', 'tiles']) test(`desktop theme ${theme} fits at 300p
   });
   expect(dot.shadow).not.toBe('none');
   expect(dot.inset).toBeGreaterThanOrEqual(12);
+  if (theme === 'free') {
+    const gaps = await panel.evaluate(el => {
+      const edge = el.getBoundingClientRect().right;
+      return ['.power', '.flow span:last-child', '.extra span:last-child', '.detail'].map(selector => {
+        const range = document.createRange();
+        range.selectNodeContents(el.querySelector('.nas ' + selector));
+        return edge - range.getBoundingClientRect().right;
+      });
+    });
+    for (const gap of gaps) expect(gap).toBeCloseTo(dot.inset, 0);
+  }
   expect(await panel.evaluate(n=>[n.offsetWidth,n.scrollWidth])).toEqual([300,300]);
   expect(errors).toEqual([]);
 });
