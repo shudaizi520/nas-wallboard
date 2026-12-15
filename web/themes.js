@@ -1,0 +1,228 @@
+import {
+  normalizeDashboard,
+  weatherTemperatureRanges,
+  setWeatherReminders,
+  stopWeatherReminders,
+  METRIC_LABELS,
+} from './view.js?v=29';
+
+const esc = (value) =>
+  String(value ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const glyph = (id) => `<svg class="ico" aria-hidden="true"><use href="#icon-${esc(id)}"/></svg>`;
+function weatherSymbol(item, big = false) {
+  const special = {
+    'weather-cloudy': 'smallCloud',
+    'weather-rain': 'smallRain',
+    'weather-moon': 'smallMoon',
+    'weather-sunny': 'smallSun',
+  };
+  let id = special[item.icon] || 'icon-' + item.icon;
+  if (big && item.icon === 'weather-cloudy') id = 'pearlCloud';
+  if (item.icon === 'weather-unknown' || item.icon === 'app')
+    return big ? '' : `<small class="unknown">${esc(item.condition)}</small>`;
+  const cls = big ? 'cloud' : 'wx';
+  return `<svg class="${cls} ${special[item.icon] ? '' : 'line-icon'}" aria-label="${esc(item.condition)}" viewBox="${id === 'pearlCloud' ? '0 0 120 80' : '0 0 24 24'}"><use href="#${esc(id)}"/></svg>`;
+}
+const chance = (p) => (p ? `<span class="rain">雨${esc(p)}</span>` : '');
+
+function hoursBlock(input, isB) {
+  if (!input?.length) return '';
+  const hours = [...input].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const stamps = hours.map((h) => Date.parse(h.at)),
+    temps = hours.map((h) => parseFloat(h.temperature));
+  const first = stamps[0],
+    span = stamps.at(-1) - first,
+    low = Math.min(...temps);
+  const count = hours.length;
+  // Keep neighbouring labels readable when the six chosen timestamps are uneven.
+  let xs = stamps.map((t) => (span ? 21 + (284 * (t - first)) / span : 163));
+  if (xs.some((x, i) => i && x - xs[i - 1] < 42)) xs = hours.map((_, i) => 21 + (284 * i) / (count - 1));
+  const pts = temps.map((v, i) => [xs[i], 94 - (24 * (v - low)) / Math.max(2, Math.max(...temps) - low)]);
+  let plot = '';
+  if (isB) {
+    let line = 'M' + pts[0].join(' ');
+    for (let i = 1; i < count; i++) {
+      const [x, y] = pts[i - 1],
+        [x2, y2] = pts[i],
+        m = (x + x2) / 2;
+      line += ' C' + m + ' ' + y + ' ' + m + ' ' + y2 + ' ' + x2 + ' ' + y2;
+    }
+    plot = `<svg class="trend" viewBox="0 0 326 104" preserveAspectRatio="none" aria-hidden="true"><path fill="url(#tint)" d="${line}L${xs.at(-1)} 104H${xs[0]}Z"/><path fill="none" stroke="#a3eaff" stroke-width="2" d="${line}"/>${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#182d45" stroke="#b0f2ff" stroke-width="2"/>`).join('')}</svg>`;
+  }
+  return (
+    `<div class="${isB ? 'forecast' : 'hrs'}">${plot}` +
+    hours
+      .map(
+        (h, i) =>
+          `<div class="slot" aria-label="${esc(h.label)}，${esc(h.condition)}，${esc(h.temperature)}${h.rain ? '，降水概率' + esc(h.rain) : ''}" data-vars="--x:${xs[i] / 3.26}%;--y:${pts[i][1] - 24}px"><small>${esc(h.label.replace(/^次日/, ''))}</small>${weatherSymbol(h)}<span class="temp">${esc(h.temperature)}</span>${chance(h.rain)}</div>`,
+      )
+      .join('') +
+    '</div>'
+  );
+}
+function daysBlock(w) {
+  if (!w.forecastDays?.length) return '';
+  const ranges = weatherTemperatureRanges(w.forecastDays, w.value);
+  return (
+    `<div class="week tile">` +
+    w.forecastDays
+      .map((d, i) => {
+        const r = ranges[i];
+        const style = r
+          ? `--start:${r.start}%;--end:${r.width + r.start}%;--marker:${r.current == null ? 'none' : 'block'};--now:${r.current ?? 0}%`
+          : '--marker:none;--start:0%;--end:0%';
+        return `<div class="day" title="${esc(d.detail || d.condition)}" data-vars="${style}"><small>${esc(d.label)}</small>${weatherSymbol(d)}${chance(d.rain)}<div class="temps"><span>${esc(d.low)}</span><i></i><strong>${esc(d.high)}</strong></div></div>`;
+      })
+      .join('') +
+    '</div>'
+  );
+}
+function weatherBlock(w, isB) {
+  if (!w) return '';
+  const match = w.value.match(/^(-?\d+(?:\.\d+)?)°(F?)\s*(?:·\s*)?(.*)$/);
+  const current = match
+    ? `<span class="degree ${match[1].length > 2 || match[2] ? 'long' : ''}">${esc(match[1])}<sup>°${match[2]}</sup></span><span class="now-word">${esc(match[3])}</span>`
+    : `<span class="now-word">${esc(w.value || '天气暂不可用')}</span>`;
+  return `<div class="current tile">${weatherSymbol(w, true)}${current}<div data-reminder></div></div>${hoursBlock(w.forecastHours, isB)}`;
+}
+
+function row(item, label, value) {
+  return `<div class="extra" data-tone="${item.valueTone || item.tone}"><span>${glyph(item.icon)} ${esc(label)}</span><span>${esc(value)}</span></div>`;
+}
+function systemBlock(data, isB) {
+  const find = (id) => data.metrics.find((m) => m.id === id);
+  const cpu = find('cpu'),
+    disk = find('disk_temperature'),
+    net = find('network');
+  const fan = data.activities.find((a) => a.id === 'fan');
+  const rates = net?.value.match(/^↓\s*(.*?)\s+↑\s*(.*)$/);
+  const flow = rates
+    ? `<div class="flow" data-tone="${net.tone}"><span>${glyph('arrow')}${esc(rates[1])}</span><span>${glyph('arrow')}${esc(rates[2])}</span></div>`
+    : net
+      ? row(net, '实时网速', net.value)
+      : '';
+  const title = `<div class="syshead"><span class="name" data-tone="${data.connectionTone}">NAS</span><small>${esc(data.uptime)}</small>${data.nasPower ? `<span class="power">${glyph('power')}${esc(data.nasPower)}</span>` : ''}</div>`;
+  const more = data.metrics
+    .filter((m) => !['cpu', 'disk_temperature', 'network'].includes(m.id))
+    .map((m) => row(m, METRIC_LABELS.get(m.id) || m.id, m.value))
+    .join('');
+  let inside = '';
+  if (isB) {
+    const cols = [cpu, disk, fan].filter(Boolean);
+    inside = cols.length
+      ? `<div class="nasgrid" data-vars="--n:${cols.length}">` +
+        cols
+          .map(
+            (m) =>
+              `<div><small>${esc(METRIC_LABELS.get(m.id) || m.title || '风扇')}</small><strong data-tone="${m.tone}">${esc(m.value)}</strong></div>`,
+          )
+          .join('') +
+        '</div>'
+      : '';
+  } else if (disk || fan) {
+    inside =
+      '<div class="chips">' +
+      (disk
+        ? `<span class="metric" data-tone="${disk.tone}">${glyph('disk')}机械硬盘　${esc(disk.value)}</span>`
+        : '') +
+      (fan ? `<span class="fan" data-tone="${fan.tone}">${glyph('fan')}${esc(fan.value)}</span>` : '') +
+      '</div>';
+  }
+  const extra = data.activities
+    .filter((a) => a.id !== 'weather' && a.id !== 'fan')
+    .map((a) => {
+      const progress = a.progress
+        .map((p) => `<progress max="100" value="${Math.max(0, Math.min(100, p))}"></progress>`)
+        .join('');
+      return (
+        row(a, a.title || a.value, a.title ? a.value : '') +
+        (a.detail ? `<small class="detail">${esc(a.detail)}</small>` : '') +
+        progress
+      );
+    })
+    .join('');
+  return `<div class="nas tile">${title}${inside}${flow}${more}${extra}</div>`;
+}
+function cpuBlock(cpu, isB) {
+  if (isB || !cpu) return '';
+  const [load, heat] = cpu.value.split(/\s*·\s*/);
+  const percent = load.match(/^([\d.]+)%$/);
+  if (!percent) return `<div class="tile cpu" data-tone="${cpu.tone}">处理器　${esc(cpu.value)}</div>`;
+  return `<div class="cpu tile" data-tone="${cpu.tone}"><div class="ring"><svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="26" fill="none" stroke="#bbdaef22" stroke-width="4"/><circle cx="30" cy="30" r="26" pathLength="100" transform="rotate(-90 30 30)" fill="none" stroke="#89edcf" stroke-linecap="round" stroke-width="4" stroke-dasharray="${Math.min(100, parseFloat(load))} 100"/></svg><span>${esc(load)}</span></div><div><small>处理器</small><strong>${esc(heat)}</strong></div></div>`;
+}
+
+export function createThemeRenderer(panel) {
+  const content = panel.querySelector('.theme-content');
+  const section = content.querySelector('section');
+  const status = content.querySelector('.status');
+  const reminder = document.createElement('div');
+  reminder.className = 'reminders';
+  let previous = '';
+  function render(raw, theme) {
+    const isB = theme === 'free';
+    if (!isB && theme !== 'tiles') {
+      if (!content.hidden) {
+        stopWeatherReminders(reminder);
+        section.replaceChildren();
+        panel.classList.remove('themed');
+        content.hidden = true;
+        previous = '';
+      }
+      return false;
+    }
+    if (content.hidden) {
+      stopWeatherReminders(panel.querySelector('[data-key="weather"] .activity-copy p'));
+      panel.classList.add('themed');
+      content.hidden = false;
+    }
+    const data = normalizeDashboard(raw);
+    const weather = data.activities.find((a) => a.id === 'weather');
+    panel.style.setProperty('--panel-width', data.width + 'px');
+    status.textContent =
+      data.dataStatus || (!data.metrics.length && !data.activities.length ? '等待 NAS 数据' : '');
+    status.hidden = !status.textContent;
+    const key = JSON.stringify([theme, data]);
+    if (previous !== key) {
+      content.className = 'theme-content ' + theme;
+      section.innerHTML =
+        weatherBlock(weather, isB) +
+        cpuBlock(
+          data.metrics.find((m) => m.id === 'cpu'),
+          isB,
+        ) +
+        (weather ? daysBlock(weather) : '') +
+        systemBlock(data, isB);
+      // The dashboard CSP disallows inline style attributes. Apply only calculated chart values.
+      for (const node of section.querySelectorAll('[data-vars]')) {
+        for (const pair of node.dataset.vars.split(';')) {
+          const [name, value] = pair.split(':');
+          node.style.setProperty(name, value);
+        }
+        node.removeAttribute('data-vars');
+      }
+      if (weather) {
+        section.querySelector('[data-reminder]').replaceWith(reminder);
+        setWeatherReminders(reminder, weather);
+        reminder.hidden = !weather.detail;
+      } else stopWeatherReminders(reminder);
+      previous = key;
+    }
+    panel.dataset.ready = 'true';
+    panel.dispatchEvent(new Event('wallboard:rendered'));
+    return true;
+  }
+  function failed() {
+    if (content.hidden) return false;
+    status.textContent = '连接中断，以下为上次数据';
+    status.hidden = false;
+    stopWeatherReminders(reminder);
+    reminder.querySelector('.weather-reminder-carousel')?.remove();
+    section.querySelectorAll('.name').forEach((n) => (n.dataset.tone = 'bad'));
+    previous = '';
+    return true;
+  }
+  return { render, failed };
+}

@@ -87,6 +87,7 @@ type LegacyItem struct {
 
 type Layout struct {
 	Revision string           `json:"revision,omitempty"`
+	Theme    string           `json:"theme,omitempty"`
 	Width    int              `json:"width"`
 	Widgets  []persist.Widget `json:"widgets"`
 }

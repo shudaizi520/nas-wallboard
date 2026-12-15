@@ -91,6 +91,7 @@ export function isLayoutDirty(saved, current) {
 
 export function mergeLayoutDraft(saved, draft, incoming, sources) {
   const next = copy(incoming);
+  if (saved.theme !== draft.theme) next.theme = draft.theme;
   if (saved.width !== draft.width) next.width = draft.width;
   const originals = new Map(saved.widgets.map(item => [item.id, item]));
   const edits = new Map(draft.widgets.map(item => [item.id, item]));
@@ -189,6 +190,7 @@ export function createPreviewController(iframe, environment = browserPreviewEnvi
   let stopped = true;
   let unsubscribe = () => {};
   let unsubscribeSize = () => {};
+  let theme = '';
   let viewportWidth = 0;
   let panelSize = null;
   const fit = () => {
@@ -201,7 +203,7 @@ export function createPreviewController(iframe, environment = browserPreviewEnvi
     iframe.style.transform = `translateX(-50%) scale(${scale})`;
     stage.style.height = `${Math.ceil(panelSize.height * scale + 36)}px`;
   };
-  const show = () => { revision += 1; iframe.src = `/?desktop=1&preview=${revision}`; };
+  const show = () => { revision += 1; iframe.src = `/?desktop=1&preview=${revision}${theme ? `&theme=${theme}` : ''}`; };
   const visibility = (visible) => {
     if (stopped) return;
     if (visible) show();
@@ -216,6 +218,11 @@ export function createPreviewController(iframe, environment = browserPreviewEnvi
       visibility(environment.isVisible());
     },
     refresh() { if (!stopped && environment.isVisible()) show(); },
+    setTheme(value) {
+      if (theme === value) return;
+      theme = value;
+      if (!stopped && environment.isVisible()) show();
+    },
     setViewportWidth(value) { viewportWidth = Number(value) || 0; fit(); },
     stop() { stopped = true; unsubscribe(); unsubscribeSize(); iframe.src = 'about:blank'; },
   };
@@ -282,6 +289,7 @@ function fieldInput(documentRef, field, value, onChange) {
 
 export function createLayoutEditor(root, api, options = {}) {
   const documentRef = options.document ?? document;
+  const theme = root.querySelector('#theme');
   const width = root.querySelector('#width');
   const widthValue = root.querySelector('#width-value');
   const list = root.querySelector('#layout-items');
@@ -316,6 +324,10 @@ export function createLayoutEditor(root, api, options = {}) {
   };
 
   const render = () => {
+    if (theme) {
+      theme.value = current.theme || 'classic';
+      preview.setTheme(theme.value);
+    }
     width.min = 300; width.max = 720; width.value = current.width; widthValue.value = `${current.width}px`;
     preview.setViewportWidth(current.width);
     const presentation = layoutPresentation(saved, current, catalog, sources);
@@ -402,6 +414,11 @@ export function createLayoutEditor(root, api, options = {}) {
     }
   };
 
+  theme?.addEventListener('change', () => {
+    current.theme = theme.value;
+    preview.setTheme(current.theme);
+    changed();
+  });
   width.addEventListener('input', () => { current.width = Number(width.value); widthValue.value = `${current.width}px`; preview.setViewportWidth(current.width); changed(); });
   reset.addEventListener('click', () => { current.widgets.forEach((item) => { current = resetWidget(current, item.id, catalog); }); changed(); render(); });
   save.addEventListener('click', async () => {

@@ -25,7 +25,7 @@ for(const width of [300,360])test(`fixed hourly strip fits ${width}px and retain
   await expect(strip.locator('button')).toHaveCount(0);
   await expect(strip.locator('[data-field="hour"]')).toHaveText(['14时','16时','17时','18时','19时','20时']);
   await expect(strip).not.toContainText('现在');
-  await expect(strip.locator('[data-field="rain"]').nth(4)).toHaveText('65%');
+  await expect(strip.locator('[data-field="rain"]').nth(4)).toHaveText('雨65%');
   const daily=await row.locator('.weather-day').evaluateAll(nodes=>nodes.map(n=>({height:n.getBoundingClientRect().height,font:getComputedStyle(n.querySelector('[data-field="day"]')).fontSize})));
   for(const d of daily){expect(d.height).toBeLessThanOrEqual(42.5);expect(d.font).toBe('12px');}
   const warning={...dashboard,activities:dashboard.activities.map(a=>a.id==='weather'?{...a,detail:'暴雨橙色预警\n约半小时后可能有雨\n18–19时可能有雨',detail_parts:[{text:'暴雨橙色预警',color:'orange'},{text:'\n约半小时后可能有雨\n18–19时可能有雨'}]}:a)};
@@ -39,7 +39,7 @@ for(const width of [300,360])test(`fixed hourly strip fits ${width}px and retain
 });
 
 for(const width of [300,360])for(const hasRain of [false,true])test(`cross-midnight hours at ${width}px stay single-line ${hasRain?'with':'without'} probability`,async({page})=>{
-  const midnight=hours.map((h,i)=>({...h,at:`2026-10-12T${String(i*2).padStart(2,'0')}:00:00+08:00`,label:`次日${i*2}时`,rain:hasRain?'65%':''}));
+  const midnight=hours.map((h,i)=>({...h,at:`2026-10-12T${String(i*2).padStart(2,'0')}:00:00+08:00`,label:`次日${i*2}时`,rain:hasRain?'100%':''}));
   const dashboard={...fixture,width,activities:fixture.activities.map(a=>a.id==='weather'?{...a,detail:'次日0时可能有雨',forecast_hours:midnight,forecast_days:days}:a)};
   await page.route('http://wallboard.test/**',async route=>{
     const path=new URL(route.request().url()).pathname;
@@ -66,4 +66,32 @@ for(const width of [300,360])for(const hasRain of [false,true])test(`cross-midni
     expect(height).toBeLessThanOrEqual(66);
     expect(geometry.height-height).toBeGreaterThan(10);
   }
+});
+
+for (const theme of ['free', 'tiles']) test(`desktop theme ${theme} fits at 300px under the production CSP`, async ({page}) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  const weather = {...fixture.activities[0], detail:'暴雨橙色预警\n18时可能有雨',
+    weather_reminders:[{pinned:true,text:'暴雨橙色预警'},{pinned:false,text:'18时可能有雨'}],
+    forecast_hours:hours, forecast_days:days};
+  const dashboard = {...fixture, theme, activities:[weather, ...fixture.activities.slice(1)]};
+  await page.setViewportSize({width:300,height:900});
+  await page.route('http://wallboard.test/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/api/dashboard')return route.fulfill({json:dashboard});
+    if(path==='/api/setup/status')return route.fulfill({json:{setup_required:false}});
+    const file=path==='/'?'index.html':path.slice(1);
+    return route.fulfill({path:join(root,'web',file),headers:{'Content-Security-Policy':"default-src 'self'; style-src 'self'; script-src 'self'"}});
+  });
+  await page.goto('http://wallboard.test/?desktop=1');
+  const panel=page.locator('.glass-panel[data-ready=true]');
+  await expect(panel.locator('.slot')).toHaveCount(6);
+  await expect(panel.locator('.day')).toHaveCount(5);
+  await expect(panel.locator('.slot .rain')).toHaveText(['雨65%','雨65%']);
+  await expect(panel.locator('.weather-reminder-fixed')).toHaveText('暴雨橙色预警');
+  await expect(panel.locator('.health-strip')).toBeHidden();
+  await expect(panel.locator(theme==='tiles'?'.cpu .ring':'.trend')).toBeVisible();
+  expect(await panel.evaluate(n=>[n.offsetWidth,n.scrollWidth])).toEqual([300,300]);
+  expect(errors).toEqual([]);
 });

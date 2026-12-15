@@ -13,8 +13,8 @@
 .layout-item:hover { background: color-mix(in srgb, var(--control-hover) 54%, transparent); }
 .layout-item:focus { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
 .layout-item.dragging { opacity: 0.5; }
-.layout-item-main { display: grid; min-height: 52px; grid-template-columns: 20px 18px minmax(0, 1fr) 66px; align-items: center; gap: 8px; padding: 6px 8px; }
-.drag-handle { color: var(--quiet); cursor: grab; letter-spacing: -3px; }
+.layout-item-main { display: grid; min-height: 46px; grid-template-columns: 20px 18px minmax(0, 1fr) 66px; align-items: center; gap: 8px; padding: 6px 8px; }
+.drag-handle { color: var(--quiet); cursor: grab; white-space: nowrap; font-size: 11px; letter-spacing: -4px; }
 .layout-item-copy { min-width: 0; }
 .layout-item-copy strong { color: var(--text); font-size: 13px; font-weight: 560; }
 .moves { display: grid; grid-template-columns: repeat(2, 30px); justify-content: end; gap: 2px; }
@@ -38,7 +38,7 @@
 .preview-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .preview-heading span { color: var(--text); font-size: 13px; font-weight: 550; }
 .preview-heading a { font-size: 12px; }
-.preview-stage { position: relative; min-height: 250px; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: #080c16; transition: height 120ms ease; }
+.preview-stage { position: relative; min-height: 250px; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: radial-gradient(#9cbdd126 0.8px, transparent 1px) 0 0 / 16px 16px, linear-gradient(140deg, #203950, #0b1422); }
 .preview-stage iframe { position: absolute; top: 18px; left: 50%; border: 0; background: transparent; transform-origin: top center; }
 
 .layout-actions {

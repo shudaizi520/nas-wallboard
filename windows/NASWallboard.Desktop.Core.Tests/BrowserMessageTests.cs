@@ -62,11 +62,18 @@ public sealed class BrowserMessageTests
     }
 
     [TestMethod]
+    public void TallDashboardReportsItsFullHeight()
+    {
+        Assert.IsTrue(BrowserMessage.TryParse("{\"type\":\"resize\",\"width\":360,\"height\":1246,\"ready\":true}", out var resize));
+        Assert.AreEqual(new ResizeCommand(360, 1246), resize);
+    }
+
+    [TestMethod]
     [DataRow("not-json")]
     [DataRow("{\"type\":\"unknown\"}")]
     [DataRow("{\"type\":\"resize\",\"width\":-1,\"height\":100}")]
     [DataRow("{\"type\":\"resize\",\"width\":801,\"height\":100}")]
-    [DataRow("{\"type\":\"resize\",\"width\":300,\"height\":1001}")]
+    [DataRow("{\"type\":\"resize\",\"width\":300,\"height\":8193}")]
     [DataRow("{\"type\":\"resize\",\"width\":300,\"height\":100,\"ready\":\"yes\"}")]
     public void TryParseRejectsMalformedUnknownOrOutOfRangeMessages(string input)
     {

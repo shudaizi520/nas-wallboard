@@ -4,7 +4,7 @@ const WARNING_COLORS = new Set(['red', 'orange', 'yellow', 'blue', 'purple', 'bl
 const detailRenderKeys = new WeakMap();
 const weatherValueKeys = new WeakMap();
 const REMINDER_STATE = Symbol.for('nas-wallboard.weather-reminder-state');
-const METRIC_LABELS = new Map([
+export const METRIC_LABELS = new Map([
   ['cpu', '处理器'],
   ['cpu_temperature', '处理器温度'],
   ['disk_temperature', '机械硬盘'],
@@ -198,7 +198,7 @@ function setActivityDetail(node, activity) {
   detailRenderKeys.set(node, key);
 }
 
-function stopWeatherReminders(node) {
+export function stopWeatherReminders(node) {
   const state = node?.[REMINDER_STATE];
   if (!state) return;
   if (state.timer !== null) node.ownerDocument.defaultView.clearInterval(state.timer);
@@ -212,7 +212,7 @@ function reminderElement(document, reminder) {
   return span;
 }
 
-function setWeatherReminders(node, activity) {
+export function setWeatherReminders(node, activity) {
   const reminders = activity.weatherReminders;
   if (!reminders) {
     if (node[REMINDER_STATE] || node.classList.contains('weather-reminders')) {
@@ -276,7 +276,7 @@ export function reconcile(container, items, create, update) {
 function createMetric(document) {
   const metric = document.createElement('span');
   metric.className = 'health-value';
-  metric.innerHTML = '<small data-field="label"></small><b data-field="value"></b><span class="network-rates" data-field="rates" hidden><i data-field="down"></i><i data-field="up"></i></span>';
+  metric.innerHTML = '<svg class="metric-icon" aria-hidden="true"><use></use></svg><small data-field="label"></small><b data-field="value"></b><span class="network-rates" data-field="rates" hidden><i data-field="down"></i><i data-field="up"></i></span>';
   return metric;
 }
 
@@ -322,7 +322,8 @@ function renderHourly(row, hours = []) {
     node.querySelector('[data-field="icon"]').setAttribute('href', `#icon-${hour.icon}`);
     const displayLabel = hour.label.startsWith('次日') ? hour.label.slice(2) : hour.label;
     setText(node, '[data-field="hour"]', displayLabel);
-    for (const field of ['temperature','rain']) setText(node, `[data-field="${field}"]`, hour[field]);
+    setText(node, '[data-field="temperature"]', hour.temperature);
+    setText(node, '[data-field="rain"]', hour.rain ? `雨${hour.rain}` : '');
     node.querySelector('[data-field="rain"]').hidden = !hour.rain;
     node.setAttribute('aria-label', `${hour.label}，${hour.condition}，${hour.temperature}${hour.rain ? `，降水概率${hour.rain}` : ''}`);
   });
@@ -351,7 +352,9 @@ function renderForecast(row, days = [], currentValue = '') {
   reconcile(strip, days.map((day, index) => ({...day, id: day.date, range: ranges[index]})), createForecastDay, (button, day) => {
     button.dataset.icon = day.icon;
     button.querySelector('[data-field="icon"]').setAttribute('href', `#icon-${day.icon}`);
-    for (const field of ['day', 'high', 'low', 'rain']) setText(button, `[data-field="${field}"]`, field === 'day' ? day.label : day[field]);
+    setText(button, '[data-field="day"]', day.label);
+    for (const field of ['high', 'low']) setText(button, `[data-field="${field}"]`, day[field]);
+    setText(button, '[data-field="rain"]', day.rain ? `雨${day.rain}` : '');
     button.querySelector('[data-field="rain"]').hidden = !day.rain;
     const track = button.querySelector('.weather-range-track');
     track.hidden = !day.range;
@@ -416,6 +419,7 @@ export function renderDashboard(root, raw) {
   if (metricList) metricList.dataset.count = String(view.metrics.length);
   reconcile(metricList, view.metrics, createMetric, (node, metric) => {
     setTone(node, metric.tone);
+    node.querySelector('.metric-icon use').setAttribute('href', `#icon-${metric.icon}`);
     node.dataset.variant = metric.id === 'network' ? 'network' : 'primary';
     setText(node, '[data-field="label"]', METRIC_LABELS.get(metric.id) ?? metric.id.toUpperCase());
     setText(node, '[data-field="value"]', metric.value);

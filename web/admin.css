@@ -2,12 +2,12 @@
   color-scheme: dark;
   font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
   color: #edf4ff;
-  background: #070c16;
-  --surface: rgba(15, 25, 43, 0.82);
+  background: #0b1320;
+  --surface: #121e2e;
   --surface-soft: rgba(255, 255, 255, 0.035);
   --line: rgba(201, 225, 255, 0.12);
   --muted: #99a8bd;
-  --accent: #69dbe9;
+  --accent: #69dfc4;
   --accent-strong: #dffcff;
   --good: #72dfbc;
   --warn: #ffcc68;
@@ -19,10 +19,7 @@
 body {
   min-height: 100vh;
   margin: 0;
-  background:
-    radial-gradient(circle at 16% 5%, rgba(94, 78, 226, 0.22), transparent 34rem),
-    radial-gradient(circle at 88% 42%, rgba(37, 190, 218, 0.12), transparent 30rem),
-    linear-gradient(145deg, #080d19, #050914 64%);
+  background: #0b1320;
 }
 
 button, input { font: inherit; }
@@ -75,7 +72,7 @@ a { color: var(--accent); }
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 24px;
-  background: linear-gradient(145deg, rgba(20, 32, 54, 0.91), rgba(8, 16, 30, 0.9));
+  background: var(--surface);
   box-shadow: 0 28px 90px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.045);
   backdrop-filter: blur(24px);
 }
@@ -133,7 +130,7 @@ h1 { margin: 0; font-size: clamp(26px, 4vw, 36px); font-weight: 650; letter-spac
   border-radius: 11px;
   cursor: pointer;
 }
-.primary { border: 0; color: #061319; background: linear-gradient(135deg, #7ee7f2, #62d4e4); font-weight: 700; box-shadow: 0 10px 30px rgba(45, 183, 207, 0.16); }
+.primary { border: 0; color: #061319; background: var(--accent); font-weight: 600; }
 .secondary { border: 1px solid var(--line); color: #dbe8f8; background: rgba(255, 255, 255, 0.035); }
 .text-button { border: 0; color: #99acbf; background: transparent; }
 button:disabled { opacity: 0.5; cursor: wait; }
@@ -160,13 +157,15 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .form-actions #form-status { flex: 1; color: var(--danger); font-size: 13px; }
 
 .login-shell { display: grid; min-height: 100vh; place-items: center; padding: 24px; }
-.login-card { width: min(410px, 100%); padding: 36px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); box-shadow: 0 28px 90px rgba(0, 0, 0, 0.35); backdrop-filter: blur(24px); }
+.login-card { width: min(410px, 100%); padding: 36px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22); }
 .login-brand { margin-bottom: 28px; }
 .login-card h1 { font-size: 28px; }
 .login-card .lead { margin-bottom: 24px; }
-.login-card .primary { width: 100%; margin-top: 10px; }
+.login-card .field + .field { margin-top: 16px; }
+.login-card .primary { width: 100%; margin-top: 22px; }
 .login-card [role="alert"] { min-height: 22px; margin: 12px 0 0; color: var(--danger); font-size: 13px; text-align: center; }
-.back-link { display: block; margin-top: 20px; color: #8192a9; font-size: 13px; text-align: center; text-decoration: none; }
+.login-card [role="alert"]:empty { display: none; }
+.back-link { display: block; margin-top: 24px; color: #8192a9; font-size: 13px; text-align: center; text-decoration: none; }
 
 @media (max-width: 780px) {
   .admin-layout { display: block; width: min(100% - 24px, 620px); padding: 20px 0; }

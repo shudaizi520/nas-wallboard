@@ -12,18 +12,16 @@ test('overview rows keep ordered product status and isolate failure tone', () =>
     ],
   };
   const rows = overviewRows(payload);
-  assert.deepEqual(rows.map((row) => row.id), ['application', 'truenas', 'collectors', 'desktop-client']);
-  assert.match(rows[0].value, /v1\.0\.0-beta\.1 · 1小时 1分/);
-  assert.equal(rows[0].tone, 'neutral');
-  assert.equal(rows[1].value, '25.10.7');
-  assert.equal(rows[1].tone, 'bad');
-  assert.equal(rows[2].value, '1 正常 · 1 异常');
+  assert.deepEqual(rows.map((row) => row.id), ['collectors', 'application', 'truenas', 'desktop-client']);
+  const [normal, failure] = rows[0].collections;
+  assert.equal(normal.tone, 'good');
+  assert.equal(failure.name, 'Plex');
+  assert.equal(failure.tone, 'bad');
+  assert.equal(failure.status, payload.integrations[1].message);
+  assert.equal(rows[1].value, 'v1.0.0-beta.1');
+  assert.equal(rows[1].tone, 'neutral');
+  assert.equal(rows[2].value, '25.10.7');
   assert.equal(rows[2].tone, 'bad');
-  assert.equal(rows[2].detail, '<img src=x onerror=alert(1)> 采集器运行失败');
-  assert.deepEqual(rows[3].actions, [
-    {label: '安装桌面小组件', href: '/download/nas-wallboard-desktop.zip'},
-    {label: '网页预览', href: '/', external: true},
-  ]);
   assert.deepEqual(overviewSummary(payload), [
     {label: '运行状态', value: '需要关注', tone: 'bad'},
     {label: '正常采集', value: '1', tone: 'good'},
@@ -56,7 +54,7 @@ test('overview poller stops while hidden and resumes with one immediate refresh'
 
 test('overview separates the installed native client from server and download versions', () => {
   const rows = overviewRows({version:'v1.0.10',desktop_client_version:'v1.0.10'}, 'v1.0.9');
-  assert.equal(rows[0].title, 'NAS 服务端');
+  assert.equal(rows[1].title, 'NAS 服务端');
   assert.equal(rows[3].value, '当前客户端 v1.0.9 · 可下载 v1.0.10');
   assert.equal(rows[3].tone, 'warn');
   assert.match(rows[3].detail, /重新下载/);

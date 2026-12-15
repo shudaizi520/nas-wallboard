@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"strconv"
 
@@ -36,7 +37,8 @@ func NewService(registry *Registry, store *persist.Store) *Service {
 
 func (s *Service) ValidateRestored(store *persist.Store) (config.DashboardConfig, error) {
 	candidate := NewService(s.registry, store)
-	layout := Layout{Width: candidate.Layout().Width, Widgets: store.Snapshot().Widgets}
+	layout := candidate.Layout()
+	layout.Widgets = store.Snapshot().Widgets
 	if err := candidate.update(layout); err != nil {
 		return config.DashboardConfig{}, err
 	}
@@ -167,9 +169,10 @@ func layoutRevision(state persist.State) string {
 	sort.Slice(sources, func(i, j int) bool { return sources[i].ID < sources[j].ID })
 	data, _ := json.Marshal(struct {
 		Width   int
+		Theme   string
 		Widgets []persist.Widget
 		Sources []persist.Integration
-	}{state.Server.Width, state.Widgets, sources})
+	}{state.Server.Width, state.Server.Theme, state.Widgets, sources})
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
@@ -199,13 +202,28 @@ func (s *Service) layout(state persist.State) Layout {
 	for index := range widgets {
 		widgets[index].Order = index
 	}
-	return Layout{Revision: layoutRevision(state), Width: width, Widgets: widgets}
+	theme := state.Server.Theme
+	switch theme {
+	case "free", "tiles", "classic":
+	default:
+		theme = ""
+		switch fallback := os.Getenv("WALLBOARD_DEFAULT_THEME"); fallback {
+		case "free", "tiles":
+			theme = fallback
+		}
+	}
+	return Layout{Revision: layoutRevision(state), Theme: theme, Width: width, Widgets: widgets}
 }
 func (s *Service) Update(layout Layout) error {
 	return s.update(layout)
 }
 
 func (s *Service) update(layout Layout) error {
+	switch layout.Theme {
+	case "", "classic", "free", "tiles":
+	default:
+		return errors.New("invalid desktop theme")
+	}
 	if layout.Width < 300 || layout.Width > 720 {
 		return errors.New("width must be between 300 and 720")
 	}
@@ -280,6 +298,9 @@ func (s *Service) update(layout Layout) error {
 			}
 		}
 		state.Server.Width = layout.Width
+		if layout.Theme != "" {
+			state.Server.Theme = layout.Theme
+		}
 		state.Widgets = make([]persist.Widget, len(layout.Widgets))
 		for index, item := range layout.Widgets {
 			item.Config = cloneMap(item.Config)
@@ -320,7 +341,7 @@ func cloneMap(value map[string]any) map[string]any {
 	return result
 }
 func cloneLayout(value Layout) Layout {
-	result := Layout{Revision: value.Revision, Width: value.Width, Widgets: make([]persist.Widget, len(value.Widgets))}
+	result := Layout{Revision: value.Revision, Theme: value.Theme, Width: value.Width, Widgets: make([]persist.Widget, len(value.Widgets))}
 	for index, item := range value.Widgets {
 		item.Config = cloneMap(item.Config)
 		result.Widgets[index] = item
@@ -339,6 +360,7 @@ func (s *Service) DashboardConfig(base config.DashboardConfig) (config.Dashboard
 	}
 	result := base
 	result.Width = layout.Width
+	result.Theme = layout.Theme
 	result.Metrics = []config.MetricConfig{}
 	result.Activities = []config.ActivityConfig{}
 	for _, item := range layout.Widgets {
