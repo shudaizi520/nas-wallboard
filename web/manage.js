@@ -1,6 +1,6 @@
 import {ManageAPI} from './manage-api.js';
 import {createIntegrationCenter} from './integrations.js';
-import {createLayoutEditor} from './layout.js?v=2';
+import {createLayoutEditor} from './layout.js?v=3';
 import {createOverviewPage} from './overview.js?v=2';
 import {createSettingsPage} from './settings.js';
 import {managementAddress} from './versions.js';

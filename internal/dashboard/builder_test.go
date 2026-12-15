@@ -713,3 +713,19 @@ func equalMetrics(got, want []Metric) bool {
 	}
 	return true
 }
+
+func TestDashboardOnlyServesCurrentThemes(t *testing.T) {
+	for _, tc := range []struct{ saved, fallback, want string }{
+		{"", "", "free"}, {"midnight", "", "free"}, {"classic", "tiles", "free"},
+		{"", "tiles", "tiles"}, {"free", "tiles", "free"}, {"tiles", "free", "tiles"},
+	} {
+		t.Setenv("WALLBOARD_DEFAULT_THEME", tc.fallback)
+		b, err := New(config.DashboardConfig{Theme: tc.saved})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := b.Build(model.Snapshot{}, time.Now()).Theme; got != tc.want {
+			t.Errorf("theme %q, fallback %q: got %q, want %q", tc.saved, tc.fallback, got, tc.want)
+		}
+	}
+}
