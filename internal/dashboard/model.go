@@ -19,6 +19,7 @@ type Metric struct {
 }
 
 type Activity struct {
+	LightPhase       string               `json:"light_phase,omitempty"`
 	ID               string               `json:"id"`
 	Icon             string               `json:"icon"`
 	Tone             string               `json:"tone"`
@@ -44,6 +45,7 @@ type WeatherReminder struct {
 type WeatherHourList []WeatherHour
 
 type WeatherHour struct {
+	LightPhase  string `json:"light_phase,omitempty"`
 	At          string `json:"at"`
 	Label       string `json:"label"`
 	Icon        string `json:"icon"`

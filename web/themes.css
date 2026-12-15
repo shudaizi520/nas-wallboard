@@ -28,6 +28,7 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
   color-scheme: dark;
   color: var(--white);
   --white: #f6f9ff;
+  --sky: #add9ff;
   --sub: #beccdb;
   --line: #c8dbef27;
   --ice: #85e1ff;
@@ -239,40 +240,87 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
   inset: 0;
   background: radial-gradient(ellipse farthest-side, #081324aa 15%, #07132688 73%, transparent);
 }
+/* Static light accents are scoped to weather. Warning and NAS colors stay independent. */
+.theme-content section[data-light='night'] { --sky: #adbfff; }
+.theme-content section[data-sky='weather-sunny'] { --sky: #ffbe4c; }
+.theme-content section[data-sky='weather-sunny'][data-light='dawn'] { --sky: #ffda8f; }
+.theme-content section[data-sky='weather-sunny'][data-light='dusk'] { --sky: #ff987e; }
+.theme-content section[data-sky='weather-moon'] { --sky: #b3b6ff; }
+.theme-content section[data-sky='weather-overcast'] { --sky: #b4cbe1; }
+.theme-content section:is([data-sky='weather-rain'],[data-sky='weather-heavy-rain']) { --sky: #64d7ff; }
+.theme-content section:is([data-sky='weather-rain'],[data-sky='weather-heavy-rain'])[data-light='night'] { --sky: #83bfff; }
+.theme-content section[data-sky='weather-storm'] { --sky: #b79dff; }
 .theme-content.free .current {
-  gap: 6px;
+  gap: 0;
   padding-left: 6px;
   display: grid;
   grid-template-columns: 1fr 135px;
   align-content: start;
-  height: auto;
-  min-height: 126px;
+  min-height: 124px;
 }
-.theme-content.free .degree {
-  font-size: 101px;
-  letter-spacing: -0.095em;
-  line-height: 1;
+.theme-content.free .current:has(.light)::before {
+  content: '';
+  position: absolute;
+  inset: -8px 0 0;
+  z-index: -1;
+  background: radial-gradient(ellipse 68px 44px at calc(100% - 69px) 53px, color-mix(in srgb, var(--sky) 20%, transparent), transparent);
+}
+.theme-content.free .current .degree {
+  display: flex;
+  align-items: center;
+  min-height: 120px;
   margin-left: -5px;
+  font: 400 96px/1 'Segoe UI', Arial, sans-serif;
+  letter-spacing: -0.04em;
+  text-rendering: geometricPrecision;
 }
-.theme-content.free .degree sup {
-  font-size: 0.46em;
-  top: 0.16em;
-  margin-left: 4px;
+@supports (background-clip: text) and (color: color-mix(in srgb, white, black)) {
+  @media (forced-colors: none) {
+    .theme-content .current .degree {
+      background: linear-gradient(180deg, #fff 24%, color-mix(in srgb, var(--sky) 34%, white) 95%);
+      background-clip: text;
+      color: transparent;
+      text-shadow: none;
+    }
+  }
 }
+.theme-content.free .current .degree.long {
+  font-size: min(68px, (100cqw - 145px) / var(--reading-width, 2.4));
+}
+.theme-content.free .current .degree sup {
+  font-size: .43em;
+  top: -.55em;
+  margin-left: 3px;
+  letter-spacing: 0;
+}
+.theme-content :is(.cloud, .wx) { shape-rendering: geometricPrecision; }
 .theme-content.free .cloud {
   position: absolute;
-  right: 4px;
+  right: 7px;
   top: 0;
-  width: 125px;
-  height: 92px;
-  filter: drop-shadow(0 10px 18px #9dbbee22);
+  width: 124px;
+  height: 86px;
 }
-.theme-content.free .now-word {
+.theme-content.free .current .now-word {
   position: absolute;
-  right: 44px;
-  top: 88px;
-  font-size: 16px;
-  letter-spacing: 0.1em;
+  right: 0;
+  top: 92px;
+  width: 138px;
+  text-align: center;
+  font-size: 15px;
+  letter-spacing: .08em;
+  line-height: 18px;
+}
+.theme-content.free .current .reminders {
+  color: var(--sky);
+  margin-top: -9px;
+  line-height: 18px;
+}
+.theme-content.free .trend stop { stop-color: var(--sky); }
+.theme-content.free .slot small { color: #d5deef; }
+.theme-content.free .week,
+.theme-content.free .forecast .rain {
+  text-shadow: 0 1px 3px #020818, 0 0 6px #020818, 0 0 10px #02081899;
 }
 .theme-content.free .forecast {
   position: relative;
@@ -313,35 +361,45 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
 }
 .theme-content.free .week {
   align-items: start;
-  padding: 15px 0;
-  gap: 11px 20px;
+  padding: 15px 4px;
+  gap: 11px clamp(20px, 8cqw, 40px);
   border-block: 1px solid #dbf3ff38;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .theme-content.free .day {
   display: grid;
-  grid-template-columns: 31px 23px 1fr;
-  gap: 5px;
+  grid-template-columns: 27px 23px minmax(0, 1fr);
+  gap: 0 6px;
   text-align: left;
   align-items: center;
 }
-.theme-content.free .day small {
+.theme-content.free .day small:first-child {
   font-size: 13px;
   color: var(--white);
+  white-space: nowrap;
 }
 .theme-content.free .day .temps {
   grid-column: 3;
   grid-row: 1;
-  justify-self: end;
+  justify-self: start;
   font-size: 14px;
+  gap: 2px 3px;
   flex-wrap: wrap;
-  justify-content: end;
-  white-space: normal;
 }
 .theme-content.free .day .rain {
   grid-column: 2/4;
   grid-row: 2;
-  margin-top: -5px;
+}
+/* Put long ranges on one line under their own weekday and icon. */
+@container (max-width: 420px) {
+  .theme-content.free .wide-ranges .day .temps {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .theme-content.free .wide-ranges .day .rain {
+    grid-column: 3;
+    grid-row: 1;
+  }
 }
 .theme-content.free .nas {
   padding-top: 16px;
@@ -396,7 +454,10 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
   overflow: hidden;
 }
 .theme-content.tiles .current {
-  background: radial-gradient(ellipse at top right, #bddefb80, transparent 60%), linear-gradient(145deg, #45658b, #1c334e);
+  background: linear-gradient(145deg, #364f73, #14243b);
+  background:
+    radial-gradient(ellipse 85% 64% at 68% 20%, color-mix(in srgb, var(--sky) 38%, transparent), transparent),
+    linear-gradient(155deg, color-mix(in srgb, var(--sky) 20%, #15243c), #112036 90%);
   flex-direction: column;
   min-height: 140px;
   align-items: start;
@@ -406,15 +467,23 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
 }
 .theme-content.tiles .cloud {
   position: absolute;
-  right: 3px;
-  top: 2px;
-  width: 98px;
+  right: 4px;
+  top: 4px;
+  width: 100px;
   height: 68px;
-  filter: drop-shadow(0 13px 9px #19273b3d);
 }
 .theme-content.tiles .degree {
-  position: relative;
-  font-size: 42px;
+  display: flex;
+  align-items: center;
+  font: 400 42px/1 'Segoe UI', Arial, sans-serif;
+  letter-spacing: -.04em;
+  text-rendering: geometricPrecision;
+}
+.theme-content.tiles .degree sup {
+  top: -.5em;
+  font-size: .46em;
+  margin-left: 2px;
+  letter-spacing: 0;
 }
 .theme-content.tiles .now-word {
   font-size: 13px;
@@ -566,29 +635,6 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
   font-size: 12px;
   color: var(--sub);
 }
-.theme-content.free .current .now-word {
-  width: 138px;
-  text-align: center;
-  right: 0;
-  letter-spacing: 0.08em;
-  line-height: 18px;
-}
-.theme-content.free .current .degree.long {
-  font-size: 68px;
-}
-.theme-content.free .current .degree {
-  min-height: 120px;
-  display: flex;
-  align-items: center;
-}
-.theme-content.free .current .degree sup {
-  align-self: flex-start;
-  top: 16px;
-}
-.theme-content.free .current .cloud {
-  width: 126px;
-  height: 88px;
-}
 .theme-content.free .day .temps strong {
   font-weight: 500;
 }
@@ -599,18 +645,11 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
   font-size: 12px;
   color: var(--ice);
 }
-.theme-content.tiles .current .now-word {
-  font-size: 13px;
-}
 .theme-content.tiles .degree.long {
-  font-size: 30px;
-}
-.theme-content.tiles .current .cloud {
-  width: 100px;
-  height: 68px;
-  right: 4px;
+  font-size: min(30px, (46cqw - 26px) / var(--reading-width, 2.4));
 }
 .theme-content.tiles .reminders {
+  color: var(--sky);
   margin: 4px 0 0 2px;
   max-width: 100%;
   font-size: 11.5px;
@@ -697,7 +736,7 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
   font-size: 11px;
   max-width: 40px;
 }
-.theme-content.free .current svg:not([viewBox='0 0 120 80']) {
+.theme-content.free .current .line-icon {
   height: 74px;
   top: 5px;
 }
@@ -743,9 +782,7 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
   white-space: nowrap;
 }
 @container (max-width: 325px) {
-  .theme-content.free .week {
-    column-gap: 9px;
-  }
+  .theme-content.free .day { column-gap: 5px; }
   .theme-content.free .day .temps {
     font-size: 13px;
   }

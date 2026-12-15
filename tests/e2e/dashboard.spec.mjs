@@ -951,10 +951,14 @@ test('legacy administrator login and username change preserve the password but r
   const password = page.getByLabel('管理员密码');
   await username.fill('somebody');
   await password.fill('correct horse battery staple');
+  await page.getByRole('button', {name:'显示密码'}).click();
+  await expect(password).toHaveAttribute('type','text');
   await page.getByRole('button', {name: '登录'}).click();
   await expect(page.getByRole('alert')).toHaveText('用户名或密码不正确');
   await expect(username).toHaveValue('somebody');
   await expect(password).toHaveValue('');
+  await expect(password).toHaveAttribute('type','password');
+  await expect(page.getByRole('button', {name:'显示密码'})).toHaveAttribute('aria-pressed','false');
   await username.fill('admin');
   await password.fill('correct horse battery staple');
   await page.getByRole('button', {name: '登录'}).click();

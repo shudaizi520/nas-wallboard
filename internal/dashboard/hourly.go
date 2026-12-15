@@ -168,8 +168,13 @@ func addHourlyWeather(activity *Activity, module model.Module[model.WeatherStatu
 	sort.Ints(indexes)
 	for _, i := range indexes {
 		hour := hours[i]
-		icon, condition := hourlyPresentation(hour, weather)
-		list = append(list, WeatherHour{At: hour.At.Format(time.RFC3339), Label: hourLabel(hour.At, now), Icon: icon, Condition: condition, Temperature: weatherTemperature(hour.Temperature, weather.Units), Rain: forecastProbabilityBadge(hour.PrecipitationProbability, hour.PrecipitationMissing)})
+		icon, condition := hourlyPresentation(hour)
+		phase := weatherLightAt(hour.ConditionCode, weather, hour.At)
+		list = append(list, WeatherHour{
+			At: hour.At.Format(time.RFC3339), Label: hourLabel(hour.At, now), Icon: lightIcon(icon, phase),
+			LightPhase: phase, Condition: condition, Temperature: weatherTemperature(hour.Temperature, weather.Units),
+			Rain: forecastProbabilityBadge(hour.PrecipitationProbability, hour.PrecipitationMissing),
+		})
 	}
 	if len(list) > 0 {
 		activity.ForecastHours = &list
@@ -249,12 +254,12 @@ func hourlyEvent(hour model.WeatherHour) string {
 
 // Artwork follows the source code. Independent precipitation guidance can
 // supplement a dry source description without inventing a different icon.
-func hourlyPresentation(hour model.WeatherHour, weather model.WeatherStatus) (string, string) {
+func hourlyPresentation(hour model.WeatherHour) (string, string) {
 	class, condition := hourlyForecastPeriod(hour).presentation()
 	if kind := hourlyEvent(hour); class.precipitation() == "" && kind != "" && kind != "强风" {
 		condition += " · 可能有" + kind
 	}
-	return weatherClassIconAt(class, hour.ConditionCode, weather, hour.At), condition
+	return string(class), condition
 }
 
 func hourlyWind(hour model.WeatherHour) bool {

@@ -163,12 +163,14 @@ func (b *Builder) Build(snapshot model.Snapshot, now time.Time) View {
 		case config.ActivityTypeWeather:
 			rows := weatherActivities(snapshot.Weather)
 			if len(rows) > 0 {
+				at := effectiveNow(snapshot, now)
 				if rows[0].Value != "不可用" {
-					rows[0].Icon = weatherIconAt(snapshot.Weather.Data.ConditionCode, snapshot.Weather.Data, effectiveNow(snapshot, now))
+					rows[0].LightPhase = weatherLightAt(snapshot.Weather.Data.ConditionCode, snapshot.Weather.Data, at)
+					rows[0].Icon = lightIcon(rows[0].Icon, rows[0].LightPhase)
 				}
 				initializeWeatherReminders(&rows[0])
-				addHourlyWeather(&rows[0], snapshot.Weather, effectiveNow(snapshot, now))
-				addTodayMainWeather(&rows[0], snapshot.Weather.Data, effectiveNow(snapshot, now))
+				addHourlyWeather(&rows[0], snapshot.Weather, at)
+				addTodayMainWeather(&rows[0], snapshot.Weather.Data, at)
 			}
 			view.Activities = append(view.Activities, rows...)
 		case config.ActivityTypeMemoryPressure:

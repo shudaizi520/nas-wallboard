@@ -35,6 +35,12 @@ function loginApplication(root, browser) {
   const password = root.querySelector('#login-password');
   const submit = root.querySelector('#login-submit');
   const status = root.querySelector('#login-status');
+  const reveal = root.querySelector('#login-reveal');
+  function showPassword(visible) {
+    password.type = visible ? 'text' : 'password';
+    reveal.setAttribute('aria-pressed', String(visible));
+  }
+  reveal.addEventListener('click', () => showPassword(password.type === 'password'));
 
   username.addEventListener('input', (event) => {
     state = reduceLogin(state, {type: 'username', value: event.target.value});
@@ -56,6 +62,7 @@ function loginApplication(root, browser) {
     const payload = buildLoginPayload(state);
     state = reduceLogin(state, {type: 'submit'});
     password.value = '';
+    showPassword(false);
     submit.disabled = true;
     try {
       const response = await fetch('/api/auth/login', {
