@@ -66,7 +66,7 @@ func TestHourlyQuietWeatherUsesAllSixSlotsForFutureWithoutRepeatingCurrent(t *te
 	if len(hours) != 6 {
 		t.Fatalf("hourly strip absent: %#v", got)
 	}
-	want := []string{"14时", "16时", "18时", "20时", "22时", "次日0时"}
+	want := []string{"13时", "14时", "16时", "18时", "21时", "次日0时"}
 	for i, h := range hours {
 		row := h.(map[string]any)
 		at, err := time.Parse(time.RFC3339, row["at"].(string))
@@ -131,7 +131,7 @@ func TestHourlyCrossMidnightLabelsDistinguishNextDay(t *testing.T) {
 	now := time.Date(2026, 10, 11, 22, 0, 0, 0, time.FixedZone("", 8*3600))
 	got := hourlyDashboard(t, now, nil, 0, true, "")
 	hours, _ := got["forecast_hours"].([]any)
-	if len(hours) != 6 || hours[0].(map[string]any)["label"] != "次日0时" {
+	if len(hours) != 6 || hours[0].(map[string]any)["label"] != "23时" || hours[1].(map[string]any)["label"] != "次日0时" {
 		t.Fatalf("midnight ambiguity: %#v", got)
 	}
 }

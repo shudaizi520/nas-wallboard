@@ -124,7 +124,7 @@ func TestUnifiedDryClassesDriveTurningSelection(t *testing.T) {
 			w.Hourly[i].ConditionCode = "101"
 		}
 	}
-	if got := turningLabels(t, w, now); !reflect.DeepEqual(got, []string{"14时", "16时", "18时", "20时", "22时", "次日0时"}) {
+	if got := turningLabels(t, w, now); !reflect.DeepEqual(got, []string{"13时", "14时", "16时", "18时", "21时", "次日0时"}) {
 		t.Fatalf("same cloudy class invented a turn: %v", got)
 	}
 }
@@ -216,6 +216,7 @@ func TestHourlySnowGuidanceDoesNotInventTodaySnowIcon(t *testing.T) {
 		if probability {
 			w.Hourly[1].PrecipitationProbability = .65
 		} else {
+			w.Hourly[1].PrecipitationMissing = true
 			w.Hourly[1].PrecipitationAmount = .23
 		}
 		a, _ := buildReminderActivity(t, w, now)

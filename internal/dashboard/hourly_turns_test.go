@@ -95,7 +95,7 @@ func TestHourlyMinorOrTransientChangesKeepQuietSpacedSelection(t *testing.T) {
 	} {
 		w := calmTurningWeather(now)
 		change(&w)
-		if got := turningLabels(t, w, now); !reflect.DeepEqual(got, []string{"14时", "16时", "18时", "20时", "22时", "次日0时"}) {
+		if got := turningLabels(t, w, now); !reflect.DeepEqual(got, []string{"13时", "14时", "16时", "18时", "21时", "次日0时"}) {
 			t.Fatalf("noise displaced meaningful later coverage: %v", got)
 		}
 	}

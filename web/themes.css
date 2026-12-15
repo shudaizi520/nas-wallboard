@@ -348,6 +348,8 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
   padding-bottom: 6px;
 }
 .theme-content.free .syshead .name {
+  /* Leave space for the status light's glow inside the transparent window. */
+  margin-inline-start: 12px;
   font-size: 15px;
 }
 .theme-content.free .nasgrid {
