@@ -402,13 +402,17 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
   }
 }
 .theme-content.free .nas {
+  --nas-inset: 12px;
   padding-top: 16px;
   padding-bottom: 6px;
 }
 .theme-content.free .syshead .name {
   /* Leave space for the status light's glow inside the transparent window. */
-  margin-inline-start: 12px;
+  margin-inline-start: var(--nas-inset);
   font-size: 15px;
+}
+.theme-content.free .nas :is(.syshead, .flow, .extra, .detail) {
+  padding-inline-end: var(--nas-inset);
 }
 .theme-content.free .nasgrid {
   display: grid;
