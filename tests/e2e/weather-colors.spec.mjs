@@ -42,7 +42,7 @@ for (const width of [300, 360]) test(`hourly temperatures stay neutral through w
       await expect(temperature).toHaveCSS('color', 'rgba(247, 250, 255, 0.96)');
       await expect(temperature).toHaveCSS('font-size', '13.6px');
     }
-    await expect(row.locator('.activity-line [data-field="value"]')).toHaveCSS('color', 'rgba(235, 243, 255, 0.82)');
+    await expect(row.locator('.activity-line [data-field="value"]')).toHaveCSS('color', 'rgba(243, 248, 255, 0.96)');
     await expect(row.locator('.weather-hour [data-field="rain"]').first()).toHaveCSS('color', 'rgb(105, 217, 237)');
     if (color) await expect(row.locator(`[data-warning-color="${color}"]`)).toHaveCSS('color', warningColor);
     else await expect(row.locator('[data-warning-color]')).toHaveCount(0);
@@ -76,14 +76,14 @@ test('weather keeps current text neutral and independently colors warning detail
   const row = page.locator('[data-key="weather"]');
   const value = row.locator('[data-field="value"]');
   const detail = row.locator('[data-field="detail"]');
-  await expect(value).toHaveCSS('color', 'rgba(235, 243, 255, 0.82)');
+  await expect(value).toHaveCSS('color', 'rgba(243, 248, 255, 0.96)');
   await expect(detail.locator('[data-warning-color="orange"]')).toHaveCSS('color', 'rgb(255, 173, 85)');
   await expect(detail.locator('[data-warning-color="yellow"]')).toHaveCSS('color', 'rgb(245, 211, 93)');
   await expect(detail).toHaveText(weather.detail);
   // Same plain text after warning removal must clear colored descendants too.
   await render({...weather, tone: 'active', value_tone: undefined, detail_parts: undefined});
   await expect(detail.locator('[data-warning-color]')).toHaveCount(0);
-  await expect(value).toHaveCSS('color', 'rgba(235, 243, 255, 0.82)');
+  await expect(value).toHaveCSS('color', 'rgba(243, 248, 255, 0.96)');
   // Failure text is still visibly bad; neutralizing real values must not hide an outage.
   await render({...weather, value: '不可用', value_tone: undefined});
   await expect(value).toHaveCSS('color', 'rgb(255, 125, 135)');

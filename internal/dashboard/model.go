@@ -1,6 +1,7 @@
 package dashboard
 
 type View struct {
+	Theme          string     `json:"theme,omitempty"`
 	Width          int        `json:"width"`
 	ConnectionTone string     `json:"connection_tone"`
 	DataStatus     string     `json:"data_status,omitempty"`

@@ -1,7 +1,15 @@
 import { createPoller, visibleRefreshInterval } from './poller.js';
-import { renderDashboard, renderFetchError } from './view.js?v=26';
+import { renderDashboard, renderFetchError } from './view.js?v=29';
+import { createThemeRenderer } from './themes.js?v=1';
 
 const root = document;
+const themes = createThemeRenderer(root.querySelector('.glass-panel'));
+const params = new URLSearchParams(location.search);
+const previewTheme = params.has('preview') && params.get('theme');
+
+function showDashboard(view) {
+  if (!themes.render(view, previewTheme || view.theme)) renderDashboard(root, view);
+}
 
 async function showSetupState() {
   try {
@@ -38,8 +46,8 @@ async function fetchDashboard() {
 
 const poller = createPoller({
   fetchStatus: fetchDashboard,
-  onData: (view) => renderDashboard(root, view),
-  onError: () => renderFetchError(root),
+  onData: showDashboard,
+  onError: () => { if (!themes.failed()) renderFetchError(root); },
   visibleEvery: visibleRefreshInterval(window.location.search),
   hiddenEvery: 60_000,
 });

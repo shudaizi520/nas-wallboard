@@ -1,17 +1,18 @@
-.account-settings { max-width: 900px; }
+.account-settings { padding-block: 22px 0; }
 .settings-group { position: relative; }
-.settings-group + .settings-group { padding-top: 30px; }
+.settings-group .settings-section { padding-block: 14px; }
+.settings-group + .settings-group { padding-top: 22px; }
 .settings-group + .settings-group::before {
   position: absolute;
   top: 0;
   right: 0;
-  left: calc(var(--label-width) + var(--section-gap));
+  left: 0;
   height: 1px;
   background: var(--line-strong);
   content: "";
 }
 .settings-group .settings-section:last-child::after { display: none; }
-.settings-group-heading { color: var(--text); font-size: 14px; font-weight: 560; }
+.settings-group-heading { margin-left: 0; padding-left: 0; color: var(--text); font-size: 16px; font-weight: 600; }
 .account-settings .section-content { gap: 12px; }
 
 .operation-disclosure > summary > span { min-width: 0; overflow-wrap: anywhere; }
@@ -49,7 +50,6 @@
 .settings-message:empty { display: none; }
 
 @media (max-width: 680px) {
-  .settings-group + .settings-group::before { left: 0; }
   .settings-group-heading { margin-bottom: 4px; }
   .maintenance-row .section-content { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .operation-disclosure-body { max-width: none; }

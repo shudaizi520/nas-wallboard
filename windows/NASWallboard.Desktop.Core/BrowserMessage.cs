@@ -10,6 +10,8 @@ public sealed record VersionCommand(string Version) : BrowserCommand;
 
 public static class BrowserMessage
 {
+    public const int MaxResizeHeight = 8192;
+
     public static bool IsCurrentDashboardSource(string? source, Uri? current) =>
         current is not null && Uri.TryCreate(source, UriKind.Absolute, out var document) &&
         Uri.Compare(document, current, UriComponents.AbsoluteUri, UriFormat.SafeUnescaped, StringComparison.Ordinal) == 0;
@@ -27,7 +29,7 @@ public static class BrowserMessage
                 case "resize":
                     if (!root.TryGetProperty("width", out var widthElement) || widthElement.ValueKind != JsonValueKind.Number || !widthElement.TryGetInt32(out var width)) return false;
                     if (!root.TryGetProperty("height", out var heightElement) || heightElement.ValueKind != JsonValueKind.Number || !heightElement.TryGetInt32(out var height)) return false;
-                    if (width is < 200 or > 800 || height is < 80 or > 1000) return false;
+                    if (width is < 200 or > 800 || height is < 80 or > MaxResizeHeight) return false;
                     var ready = true; // Older servers did not distinguish provisional sizes.
                     if (root.TryGetProperty("ready", out var readyElement))
                     {

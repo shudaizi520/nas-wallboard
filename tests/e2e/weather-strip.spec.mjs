@@ -6,7 +6,7 @@ const root=new URL('../..',import.meta.url).pathname;
 const fixture=JSON.parse(await readFile(join(root,'tests/e2e/fixture.json'),'utf8'));
 const days=[
   {date:'2026-10-10',label:'今天',icon:'weather-sunny',condition:'晴',high:'32°',low:'24°',rain:'',hazard:'强紫外线',detail:'白天晴 · 夜间少云 · 预报紫外线很强(9)'},
-  {date:'2026-10-11',label:'周日',icon:'weather-cloudy',condition:'少云',high:'33°',low:'25°',rain:'<1%',detail:'白天少云 · 夜间少云 · 白天降水<1%'},
+  {date:'2026-10-11',label:'周日',icon:'weather-sunny',condition:'晴',high:'33°',low:'25°',rain:'90%',detail:'白天晴 · 夜间少云 · 白天降水90%'},
   {date:'2026-10-12',label:'周一',icon:'weather-rain',condition:'阵雨',high:'29°',low:'23°',rain:'65%',detail:'白天少云 · 夜间阵雨 · 夜间降水65%'},
   {date:'2026-10-13',label:'周二',icon:'weather-rain',condition:'小雨',high:'28°',low:'22°',rain:'80%',detail:'白天小雨 · 夜间小雨 · 白天降水80%'},
   {date:'2026-10-14',label:'周三',icon:'weather-cloudy',condition:'多云',high:'30°',low:'23°',rain:'20%',hazard:'强风6级',detail:'白天多云 · 预报强风6级'},
@@ -36,7 +36,9 @@ for(const width of [300,360]) {
     expect(sizes.temperature).toBeGreaterThan(sizes.normal*1.5);
     await expect(current.locator('[data-field="detail"]')).toBeHidden();
     await expect(current.locator('.weather-day').first().locator('[data-field="rain"]')).toBeHidden();
-    await expect(current.locator('.weather-day').nth(1)).toContainText('<1%');
+    const sunnyDay = current.locator('.weather-day').nth(1);
+    await expect(sunnyDay).toHaveAttribute('data-icon', 'weather-sunny');
+    await expect(sunnyDay.locator('[data-field="rain"]')).toHaveText('雨90%');
     await expect(current.locator('.weather-day').first()).not.toContainText('强紫外线');
     await expect(current.locator('.weather-day').last()).not.toContainText('强风');
     await expect(current.locator('.weather-range')).toHaveCount(5);

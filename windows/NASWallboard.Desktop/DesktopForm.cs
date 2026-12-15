@@ -261,7 +261,7 @@ internal sealed class DesktopForm : Form
         navigationId = null;
         currentDashboardUri = new UriBuilder(serverOrigin)
         {
-            Query = $"desktop=1&desktop_attempt={recovery.Attempt}&client_version={Uri.EscapeDataString(DesktopClientVersion.Current)}",
+            Query = $"desktop=1&desktop_attempt={recovery.Attempt}&desktop_max_height={BrowserMessage.MaxResizeHeight}&client_version={Uri.EscapeDataString(DesktopClientVersion.Current)}",
         }.Uri;
         if (recoveryLabel is not null) recoveryLabel.Visible = false;
         browser.Visible = true;
@@ -535,7 +535,17 @@ internal sealed class DesktopForm : Form
         if (lastCssSize is { } size) ResizeAndClamp(size.Width, size.Height);
     }
 
-    private void DisplaySettingsChanged(object? sender, EventArgs e) => ClampToVisibleArea();
+    private void DisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        if (closing || !IsHandleCreated) return;
+        if (InvokeRequired)
+        {
+            BeginInvoke(() => DisplaySettingsChanged(sender, e));
+            return;
+        }
+        if (lastCssSize.HasValue || recoveryLayout.Active) ReapplyCssSize();
+        else ClampToVisibleArea();
+    }
 
     private void ClampToVisibleArea()
     {

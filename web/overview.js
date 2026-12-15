@@ -2,10 +2,22 @@ import {createSettingsSection, setInlineStatus} from './manage-ui.js';
 import {clientVersionFromSearch, clientVersionStatus, updateMessage} from './versions.js';
 
 const collectionNames = {truenas:'TrueNAS',plex:'Plex',jellyfin:'Jellyfin',qbittorrent:'qBittorrent',home_assistant:'Home Assistant',qweather:'和风天气',scrutiny:'Scrutiny',uptime_kuma:'Uptime Kuma'};
+function isHealthy(item) {
+  return item.running && item.healthy;
+}
+
 export function collectionRows(collectors = []) {
   return collectors.map((item) => {
     const date = new Date(item.last_success ?? '');
-    return {name:collectionNames[item.type] || item.type, status:item.message || (item.healthy ? '采集正常' : '等待采集'), lastSuccess:date.getUTCFullYear() > 1970 ? date.toLocaleString('zh-CN', {timeZone:'Asia/Shanghai',hour12:false}) : '尚无成功采集'};
+    const healthy = isHealthy(item);
+    return {
+      name: collectionNames[item.type] || item.type,
+      status: item.message || (healthy ? '采集正常' : '等待采集'),
+      tone: healthy ? 'good' : 'bad',
+      lastSuccess: date.getUTCFullYear() > 1970
+        ? date.toLocaleString('zh-CN', {timeZone:'Asia/Shanghai', hour12:false})
+        : '尚无成功采集',
+    };
   });
 }
 
@@ -21,7 +33,7 @@ function formatDuration(totalSeconds) {
 
 export function overviewSummary(data = {}) {
   const collectors = data.integrations ?? [];
-  const healthy = collectors.filter((item) => item.running && item.healthy).length;
+  const healthy = collectors.filter(isHealthy).length;
   const failed = collectors.length - healthy;
   const allHealthy = Boolean(data.nas?.connected) && failed === 0;
   return [
@@ -34,15 +46,15 @@ export function overviewSummary(data = {}) {
 
 export function overviewRows(data = {}, installedClient = null) {
   const nas = data.nas ?? {};
-  const collectors = data.integrations ?? [];
-  const healthy = collectors.filter((item) => item.running && item.healthy).length;
-  const failed = collectors.length - healthy;
-  const firstFailure = collectors.find((item) => !(item.running && item.healthy));
   return [
     {
+      id: 'collectors', title: '采集器',
+      collections: collectionRows(data.integrations ?? []),
+      value: '暂无采集器', tone: 'neutral',
+    },
+    {
       id: 'application', title: 'NAS 服务端',
-      value: `${data.version || '未知版本'} · ${formatDuration(data.application_uptime_seconds)}`,
-      tone: 'neutral', update: true,
+      value: data.version || '未知版本', tone: 'neutral', update: true,
     },
     {
       id: 'truenas', title: 'TrueNAS',
@@ -50,17 +62,8 @@ export function overviewRows(data = {}, installedClient = null) {
       tone: nas.connected ? 'neutral' : 'bad',
     },
     {
-      id: 'collectors', title: '采集器',
-      value: `${healthy} 正常 · ${failed} 异常`, detail: firstFailure?.message || '',
-      tone: failed ? 'bad' : 'neutral', collections:collectionRows(collectors),
-    },
-    {
       id: 'desktop-client', title: '桌面客户端',
       ...clientVersionStatus(data.desktop_client_version, installedClient),
-      actions: [
-        {label: '安装桌面小组件', href: '/download/nas-wallboard-desktop.zip'},
-        {label: '网页预览', href: '/', external: true},
-      ],
     },
   ];
 }
@@ -110,27 +113,30 @@ function statusBlock(documentRef, row) {
     detail.textContent = row.detail;
     block.append(detail);
   }
-  if (row.collections?.length) {
-    const details = documentRef.createElement('details');
-    const summary = documentRef.createElement('summary'); summary.textContent = '查看采集状态与最后成功时间'; details.append(summary);
-    for (const item of row.collections) { const line = documentRef.createElement('p'); line.textContent = `${item.name} · ${item.status} · ${item.lastSuccess}`; details.append(line); }
-    block.append(details);
-  }
   return block;
 }
 
-function actionLinks(documentRef, actions) {
-  const group = documentRef.createElement('div');
-  group.className = 'section-actions';
-  for (const action of actions) {
-    const anchor = documentRef.createElement('a');
-    anchor.className = action === actions[0] ? 'primary-button' : 'secondary-button';
-    anchor.href = action.href;
-    anchor.textContent = action.label;
-    if (action.external) { anchor.target = '_blank'; anchor.rel = 'noopener'; }
-    group.append(anchor);
+function collectionTable(documentRef, rows) {
+  const table = documentRef.createElement('table');
+  table.className = 'collector-list';
+  table.setAttribute('aria-label', '采集器状态');
+  const header = table.createTHead().insertRow();
+  for (const label of ['数据来源', '采集状态', '最后成功时间（北京时间）']) {
+    const th = documentRef.createElement('th');
+    th.scope = 'col';
+    th.textContent = label;
+    header.append(th);
   }
-  return group;
+  const body = table.createTBody();
+  for (const item of rows) {
+    const tr = body.insertRow();
+    tr.insertCell().textContent = item.name;
+    const status = tr.insertCell();
+    status.textContent = item.status;
+    status.dataset.tone = item.tone;
+    tr.insertCell().textContent = item.lastSuccess;
+  }
+  return table;
 }
 
 function summaryBlock(documentRef, values) {
@@ -181,11 +187,10 @@ export function createOverviewPage(root, api, documentRef = document) {
   const render = async () => {
     const data = await api.overview();
     const sections = overviewRows(data, installedClient).map((row) => {
-      let aside;
-      if (row.update) aside = updateControls();
-      else if (row.actions) aside = actionLinks(documentRef, row.actions);
       const section = createSettingsSection(documentRef, {
-        className: 'overview-row', title: row.title, description: row.description, main: statusBlock(documentRef, row), aside,
+        className: 'overview-row', title: row.title,
+        main: row.collections?.length ? collectionTable(documentRef, row.collections) : statusBlock(documentRef, row),
+        aside: row.update ? updateControls() : null,
       });
       section.dataset.section = row.id;
       return section;

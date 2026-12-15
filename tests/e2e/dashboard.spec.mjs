@@ -601,6 +601,10 @@ test('management overview and recovery settings are clear without exposing secre
   sessionValid = true;
   await page.goto(`${baseURL}/manage`, {waitUntil: 'networkidle'});
   await expect(page.getByText('25.10.1')).toBeVisible();
+  const collectors = page.getByRole('table', {name: '采集器状态'});
+  await expect(collectors.getByRole('row', {name: /TrueNAS.*运行中.*尚无成功采集/})).toBeVisible();
+  await expect(page.getByRole('link', {name: '安装桌面小组件'})).toHaveAttribute('href', '/download/nas-wallboard-desktop.zip');
+  await expect(page.getByRole('link', {name: '网页预览'})).toHaveAttribute('href', '/');
   await expect(page.getByText('最近刷新', {exact: false})).toHaveCount(0);
   await page.getByRole('tab', {name: '设置与恢复'}).click();
   await expect(page.getByRole('heading', {name: '完整加密备份'})).toBeVisible();
@@ -1068,4 +1072,23 @@ test('Home Assistant discovery lists separate fan and wattage choices without re
   await expect(page.locator('#ha-options-power_entity_id option')).toHaveAttribute('value','sensor.nas_power');
   await page.locator('[name="entity_id"]').fill('fan.manual');
   await expect(page.locator('[name="entity_id"]')).toHaveValue('fan.manual');
+});
+
+test('previewing a desktop style leaves the active layout alone until saved', async ({page}) => {
+  sessionValid = true;
+  await page.goto(baseURL + '/manage');
+  await page.getByRole('tab', {name:'桌面内容'}).click();
+  const selector = page.locator('#theme');
+  const preview = page.frameLocator('#layout-preview');
+  const original = managedLayout.theme;
+  await selector.selectOption('free');
+  await expect(preview.locator('.theme-content.free')).toBeVisible();
+  expect(managedLayout.theme).toBe(original);
+  await selector.selectOption('tiles');
+  await expect(preview.locator('.theme-content.tiles')).toBeVisible();
+  await page.locator('#save').click();
+  await expect(page.locator('#status')).toHaveText('已保存');
+  expect(managedLayout.theme).toBe('tiles');
+  await selector.selectOption('classic');
+  await expect(preview.locator('.health-strip')).toBeVisible();
 });

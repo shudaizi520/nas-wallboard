@@ -20,6 +20,7 @@ var failedAppStates = map[string]bool{"CRASHED": true, "ERROR": true, "FAILED": 
 
 type Builder struct {
 	mu             sync.RWMutex
+	theme          string
 	width          int
 	metrics        []config.MetricConfig
 	activities     []config.ActivityConfig
@@ -31,10 +32,11 @@ func New(cfg config.DashboardConfig) (*Builder, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Builder{width: prepared.width, metrics: prepared.metrics, activities: prepared.activities, legacyDiskMode: prepared.legacyDiskMode}, nil
+	return &Builder{theme: prepared.theme, width: prepared.width, metrics: prepared.metrics, activities: prepared.activities, legacyDiskMode: prepared.legacyDiskMode}, nil
 }
 
 type preparedConfig struct {
+	theme          string
 	width          int
 	metrics        []config.MetricConfig
 	activities     []config.ActivityConfig
@@ -81,7 +83,7 @@ func prepare(cfg config.DashboardConfig) (preparedConfig, error) {
 		}
 	}
 
-	return preparedConfig{width: width, metrics: metrics, activities: activities, legacyDiskMode: legacyDiskMode}, nil
+	return preparedConfig{theme: cfg.Theme, width: width, metrics: metrics, activities: activities, legacyDiskMode: legacyDiskMode}, nil
 }
 
 func (b *Builder) Update(cfg config.DashboardConfig) error {
@@ -90,6 +92,7 @@ func (b *Builder) Update(cfg config.DashboardConfig) error {
 		return err
 	}
 	b.mu.Lock()
+	b.theme = prepared.theme
 	b.width = prepared.width
 	b.metrics = prepared.metrics
 	b.activities = prepared.activities
@@ -100,12 +103,12 @@ func (b *Builder) Update(cfg config.DashboardConfig) error {
 
 func (b *Builder) Build(snapshot model.Snapshot, now time.Time) View {
 	b.mu.RLock()
-	width := b.width
+	theme, width := b.theme, b.width
 	metrics := append([]config.MetricConfig(nil), b.metrics...)
 	activities := append([]config.ActivityConfig(nil), b.activities...)
 	legacyDiskMode := b.legacyDiskMode
 	b.mu.RUnlock()
-	view := View{Width: width, ConnectionTone: "bad", Uptime: compactUptime(snapshot.System), NASPower: compactNASPower(snapshot.HomePower), Metrics: make([]Metric, 0, len(metrics)), Activities: []Activity{}}
+	view := View{Theme: theme, Width: width, ConnectionTone: "bad", Uptime: compactUptime(snapshot.System), NASPower: compactNASPower(snapshot.HomePower), Metrics: make([]Metric, 0, len(metrics)), Activities: []Activity{}}
 	if snapshot.Connected {
 		view.ConnectionTone = "good"
 	}
