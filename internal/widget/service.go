@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"sort"
 	"strconv"
 
@@ -202,17 +201,7 @@ func (s *Service) layout(state persist.State) Layout {
 	for index := range widgets {
 		widgets[index].Order = index
 	}
-	theme := state.Server.Theme
-	switch theme {
-	case "free", "tiles", "classic":
-	default:
-		theme = ""
-		switch fallback := os.Getenv("WALLBOARD_DEFAULT_THEME"); fallback {
-		case "free", "tiles":
-			theme = fallback
-		}
-	}
-	return Layout{Revision: layoutRevision(state), Theme: theme, Width: width, Widgets: widgets}
+	return Layout{Revision: layoutRevision(state), Theme: config.DesktopTheme(state.Server.Theme), Width: width, Widgets: widgets}
 }
 func (s *Service) Update(layout Layout) error {
 	return s.update(layout)
@@ -220,7 +209,7 @@ func (s *Service) Update(layout Layout) error {
 
 func (s *Service) update(layout Layout) error {
 	switch layout.Theme {
-	case "", "classic", "free", "tiles":
+	case "", "free", "tiles":
 	default:
 		return errors.New("invalid desktop theme")
 	}

@@ -5,10 +5,13 @@ import { createThemeRenderer } from './themes.js?v=1';
 const root = document;
 const themes = createThemeRenderer(root.querySelector('.glass-panel'));
 const params = new URLSearchParams(location.search);
-const previewTheme = params.has('preview') && params.get('theme');
+const previewTheme = params.has('preview') ? params.get('theme') : null;
 
 function showDashboard(view) {
-  if (!themes.render(view, previewTheme || view.theme)) renderDashboard(root, view);
+  // Only older dashboard APIs omit the theme field. All current responses include it.
+  const theme = previewTheme || view.theme;
+  if (theme === undefined) return renderDashboard(root, view);
+  themes.render(view, theme === 'tiles' ? 'tiles' : 'free');
 }
 
 async function showSetupState() {

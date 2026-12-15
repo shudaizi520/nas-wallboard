@@ -84,6 +84,20 @@ type TrueNASConfig struct {
 	CallTimeout        Duration `yaml:"call_timeout"`
 }
 
+// DesktopTheme resolves stored preferences and legacy configuration without rewriting user data.
+func DesktopTheme(saved string) string {
+	if saved == "tiles" {
+		return "tiles"
+	}
+	if saved == "free" || saved == "classic" {
+		return "free"
+	}
+	if os.Getenv("WALLBOARD_DEFAULT_THEME") == "tiles" {
+		return "tiles"
+	}
+	return "free"
+}
+
 type DashboardConfig struct {
 	Title              string           `yaml:"title"`
 	Language           string           `yaml:"language"`

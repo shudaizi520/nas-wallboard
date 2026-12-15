@@ -83,7 +83,7 @@ func prepare(cfg config.DashboardConfig) (preparedConfig, error) {
 		}
 	}
 
-	return preparedConfig{theme: cfg.Theme, width: width, metrics: metrics, activities: activities, legacyDiskMode: legacyDiskMode}, nil
+	return preparedConfig{theme: config.DesktopTheme(cfg.Theme), width: width, metrics: metrics, activities: activities, legacyDiskMode: legacyDiskMode}, nil
 }
 
 func (b *Builder) Update(cfg config.DashboardConfig) error {

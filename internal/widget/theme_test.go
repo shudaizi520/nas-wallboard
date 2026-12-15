@@ -19,7 +19,7 @@ func TestDesktopThemeSurvivesRestoreAndOverridesDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := NewService(registry, store)
-	t.Setenv("WALLBOARD_DEFAULT_THEME", "free")
+	t.Setenv("WALLBOARD_DEFAULT_THEME", "")
 	original := service.Layout()
 	if original.Theme != "free" {
 		t.Fatal("missing installation default")
@@ -46,11 +46,35 @@ func TestDesktopThemeSurvivesRestoreAndOverridesDefault(t *testing.T) {
 	}
 	next = service.Layout()
 	next.Theme = "classic"
+	if err := service.Update(next); err == nil {
+		t.Fatal("accepted retired theme")
+	}
+	if service.Layout().Theme != "tiles" {
+		t.Fatal("invalid update changed the saved theme")
+	}
+
+	// Simulate a backup created before the classic layout was retired.
+	t.Setenv("WALLBOARD_DEFAULT_THEME", "tiles")
+	if err := store.Update(func(state *persist.State) error {
+		state.Server.Theme = "classic"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if service.Layout().Theme != "free" {
+		t.Fatal("old selection must resolve to free")
+	}
+	cfg, err = service.ValidateRestored(store)
+	if err != nil || cfg.Theme != "free" {
+		t.Fatalf("legacy restore %q: %v", cfg.Theme, err)
+	}
+	next = service.Layout()
+	next.Theme = "free"
 	if err := service.Update(next); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err = service.DashboardConfig(config.DashboardConfig{})
-	if err != nil || cfg.Theme != "classic" {
-		t.Fatalf("explicit classic %q: %v", cfg.Theme, err)
+	if err != nil || cfg.Theme != "free" {
+		t.Fatalf("explicit free %q: %v", cfg.Theme, err)
 	}
 }

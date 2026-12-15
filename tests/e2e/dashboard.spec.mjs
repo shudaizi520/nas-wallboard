@@ -1089,6 +1089,22 @@ test('previewing a desktop style leaves the active layout alone until saved', as
   await page.locator('#save').click();
   await expect(page.locator('#status')).toHaveText('已保存');
   expect(managedLayout.theme).toBe('tiles');
-  await selector.selectOption('classic');
-  await expect(preview.locator('.health-strip')).toBeVisible();
+  await expect(selector.locator('option')).toHaveText(['无框浮字', '组合磁贴']);
+  await selector.selectOption('free');
+  await expect(preview.locator('.theme-content.free')).toBeVisible();
+  await page.locator('#save').click();
+  await expect(page.locator('#status')).toHaveText('已保存');
+  expect(managedLayout.theme).toBe('free');
+});
+
+test('old desktop selections and retired preview links resolve to borderless', async ({page}) => {
+  let theme = 'classic';
+  await page.route('**/api/dashboard', route => route.fulfill({json: {...fixture, theme}}));
+  await page.goto(baseURL + '/?desktop=1');
+  await expect(page.locator('.theme-content.free')).toBeVisible();
+  theme = 'tiles';
+  await page.goto(baseURL + '/?preview=1&theme=classic');
+  await expect(page.locator('.theme-content.free')).toBeVisible();
+  await page.goto(baseURL + '/?desktop=1');
+  await expect(page.locator('.theme-content.tiles')).toBeVisible();
 });

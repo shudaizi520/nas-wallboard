@@ -325,7 +325,7 @@ export function createLayoutEditor(root, api, options = {}) {
 
   const render = () => {
     if (theme) {
-      theme.value = current.theme || 'classic';
+      theme.value = current.theme === 'tiles' ? 'tiles' : 'free';
       preview.setTheme(theme.value);
     }
     width.min = 300; width.max = 720; width.value = current.width; widthValue.value = `${current.width}px`;
