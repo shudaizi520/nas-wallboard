@@ -100,6 +100,9 @@ type AlertStatus struct {
 	OccurredAt time.Time `json:"occurred_at"`
 }
 
+// WeatherDisplayDays includes the forecast for today.
+const WeatherDisplayDays = 6
+
 type WeatherStatus struct {
 	Enabled                 bool               `json:"enabled"`
 	Name                    string             `json:"name"`

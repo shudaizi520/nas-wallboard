@@ -20,6 +20,7 @@ type Job struct {
 	// Optional per-source deadline for jobs containing independent subrequests.
 	// Zero means no early retry is due; the normal ticker still runs.
 	RetryAfter func() time.Duration
+	Sources    func() []Diagnostic
 }
 
 type Ticker interface {
@@ -35,28 +36,17 @@ type Runner struct {
 	jobs    []Job
 	clock   Clock
 	mu      sync.RWMutex
-	results map[string]jobResult
+	results map[string]Diagnostic
 }
 
 var ErrSkipped = errors.New("cached poll; no upstream request")
 
-type jobResult struct {
-	success time.Time
-	failed  bool
-}
-
-func (r *Runner) recordResult(name string, err error) {
-	if errors.Is(err, ErrSkipped) {
-		return
-	}
+func (r *Runner) recordResult(name string, err error, elapsed time.Duration) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	value := r.results[name]
-	value.failed = err != nil
-	if err == nil {
-		value.success = time.Now()
-	}
-	r.results[name] = value
+	d := r.results[name]
+	d.Record(time.Now(), elapsed, err)
+	r.results[name] = d
 }
 
 func (r *Runner) CollectionHealth() (bool, string, time.Time) {
@@ -66,12 +56,12 @@ func (r *Runner) CollectionHealth() (bool, string, time.Time) {
 	waiting, failed := false, false
 	for _, job := range r.jobs {
 		value := r.results[job.Name]
-		if value.success.After(latest) {
-			latest = value.success
+		if value.LastSuccess.After(latest) {
+			latest = value.LastSuccess
 		}
 		every := max(job.Every, job.MinimumEvery)
-		waiting = waiting || value.success.IsZero()
-		failed = failed || value.failed || (!value.success.IsZero() && time.Since(value.success) > max(3*every, 3*time.Minute))
+		waiting = waiting || value.LastSuccess.IsZero()
+		failed = failed || value.Failures > 0 || (!value.LastSuccess.IsZero() && time.Since(value.LastSuccess) > max(3*every, 3*time.Minute))
 	}
 	if failed {
 		return false, "采集失败", latest
@@ -92,7 +82,7 @@ func NewRunnerWithClock(jobs []Job, clock Clock) *Runner {
 	if clock == nil {
 		clock = realClock{}
 	}
-	return &Runner{jobs: append([]Job(nil), jobs...), clock: clock, results: map[string]jobResult{}}
+	return &Runner{jobs: append([]Job(nil), jobs...), clock: clock, results: map[string]Diagnostic{}}
 }
 
 func (r *Runner) Run(ctx context.Context) error {
@@ -131,11 +121,13 @@ func (r *Runner) runJob(ctx context.Context, job Job) {
 
 	done := make(chan error, 1)
 	running := false
+	var started time.Time
 	start := func() {
 		if running {
 			return
 		}
 		running = true
+		started = time.Now()
 		jobCtx, cancel := context.WithTimeout(ctx, job.Timeout)
 		go func() {
 			defer cancel()
@@ -157,7 +149,7 @@ func (r *Runner) runJob(ctx context.Context, job Job) {
 			stopRetry()
 			start()
 		case err := <-done:
-			r.recordResult(job.Name, err)
+			r.recordResult(job.Name, err, time.Since(started))
 			running = false
 			if !job.RetryOnFailure || ctx.Err() != nil {
 				continue

@@ -4,7 +4,7 @@ import {
   setWeatherReminders,
   stopWeatherReminders,
   METRIC_LABELS,
-} from './view.js?v=31';
+} from './view.js?v=32';
 
 const esc = (value) =>
   String(value ?? '').replace(
@@ -52,7 +52,19 @@ function weatherSymbol(item, big = false) {
   const cls = big ? 'cloud' : 'wx';
   return `<svg class="${cls} ${special[item.icon] ? '' : 'line-icon'}" aria-label="${esc(item.condition)}" viewBox="${id === 'pearlCloud' ? '0 0 120 80' : '0 0 24 24'}"><use href="#${esc(id)}"/></svg>`;
 }
-const chance = (p) => (p ? `<span class="rain">雨${esc(p)}</span>` : '');
+const precipitationLabels = {
+  'weather-rain': '雨', 'weather-heavy-rain': '雨', 'weather-storm': '雨',
+  'weather-freezing-rain': '雨', 'weather-snow': '雪', 'weather-heavy-snow': '雪',
+  'weather-hail': '冰雹', 'weather-sleet': '雨雪',
+};
+function chance({rain, icon, nightRain}) {
+  const probability = nightRain || rain;
+  if (!probability) return '';
+  let label = precipitationLabels[icon] || '';
+  if (nightRain) label = label.length > 1 ? '夜间' : '夜' + (label || '雨');
+  const drop = '<svg class="probability-drop" aria-hidden="true" viewBox="0 0 10 14"><path fill="currentColor" d="M5 0C4 2 0 6 0 9a5 5 0 0 0 10 0C10 6 6 2 5 0Z"/></svg>';
+  return `<span class="rain" aria-label="${label || '降水概率'}${esc(probability)}">${label || drop}${esc(probability)}</span>`;
+}
 
 function hoursBlock(input, isB) {
   if (!input?.length) return '';
@@ -83,7 +95,7 @@ function hoursBlock(input, isB) {
     hours
       .map(
         (h, i) =>
-          `<div class="slot" aria-label="${esc(h.label)}，${esc(h.condition)}，${esc(h.temperature)}${h.rain ? '，降水概率' + esc(h.rain) : ''}" data-vars="--x:${xs[i] / 3.26}%;--y:${pts[i][1] - 24}px"><small>${esc(h.label.replace(/^次日/, ''))}</small>${weatherSymbol(h)}<span class="temp">${esc(h.temperature)}</span>${chance(h.rain)}</div>`,
+          `<div class="slot" aria-label="${esc(h.label)}，${esc(h.condition)}，${esc(h.temperature)}${h.rain ? '，降水概率' + esc(h.rain) : ''}" data-vars="--x:${xs[i] / 3.26}%;--y:${pts[i][1] - 24}px"><small>${esc(h.label.replace(/^次日/, ''))}</small>${weatherSymbol(h)}<span class="temp">${esc(h.temperature)}</span>${chance(h)}</div>`,
       )
       .join('') +
     '</div>'
@@ -101,7 +113,7 @@ function daysBlock(w, isB) {
         const style = r
           ? `--start:${r.start}%;--end:${r.width + r.start}%;--marker:${r.current == null ? 'none' : 'block'};--now:${r.current ?? 0}%`
           : '--marker:none;--start:0%;--end:0%';
-        return `<div class="day" title="${esc(d.detail || d.condition)}" data-vars="${style}"><small>${esc(d.label)}</small>${weatherSymbol({...d, lightPhase: 'day'})}${chance(d.rain)}<div class="temps"><span>${esc(d.low)}</span><i></i><strong>${esc(d.high)}</strong></div></div>`;
+        return `<div class="day" title="${esc(d.detail || d.condition)}" data-vars="${style}"><small>${esc(d.label)}</small>${weatherSymbol({...d, lightPhase: 'day'})}${chance(d)}<div class="temps"><span>${esc(d.low)}</span><i></i><strong>${esc(d.high)}</strong></div></div>`;
       })
       .join('') +
     '</div>'
@@ -315,5 +327,11 @@ export function createThemeRenderer(panel) {
     previousWeather = '';
     return true;
   }
-  return { render, failed };
+  function setPaused(paused) {
+    if (paused) {
+      stopWeatherReminders(reminder);
+      previousWeather = '';
+    }
+  }
+  return { render, failed, setPaused };
 }

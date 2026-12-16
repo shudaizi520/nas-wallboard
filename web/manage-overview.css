@@ -52,3 +52,51 @@
   .collector-list :is(th, td):last-child { width: 36%; padding-right: 0; }
   .overview-update { justify-content: flex-start; }
 }
+
+.diagnostics-heading,.diagnostics-heading>div,.diagnostic-summary,.weather-estimate {
+  display:flex; align-items:center; gap:12px;
+}
+.diagnostics-heading {justify-content:space-between;margin-bottom:20px;}
+.diagnostics-heading h2 {margin:0;}
+.diagnostics-heading span,.diagnostic-summary span,.weather-estimate small,.diagnostic-table small {
+  color:var(--muted); font-size:12px;
+}
+.diagnostic-summary {border-top:1px solid var(--line-strong); padding:14px 0; gap:9px;}
+.diagnostic-summary strong {font-size:16px;}
+.diagnostic-summary button {
+  color:var(--muted); background:transparent; border:1px solid var(--line-strong);
+  border-radius:20px; padding:5px 13px; margin-left:auto; font-size:13px;
+}
+.diagnostic-summary button[aria-pressed=true] {color:var(--accent);border-color:currentColor;}
+.weather-estimate {
+  padding:13px 16px; margin-bottom:12px; background:#6ce3cb0b;
+  border-left:2px solid var(--accent);flex-wrap:wrap;gap:4px 14px;
+}
+.weather-estimate span {color:var(--accent);font-variant-numeric:tabular-nums;}
+.weather-estimate small {margin-left:auto;}
+.diagnostic-table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
+.diagnostic-table th,.diagnostic-table td {text-align:right;padding:12px 0;}
+.diagnostic-table :is(td,th):nth-child(-n+2) {text-align:left;}
+.diagnostic-table th {color:var(--muted);font-weight:450;font-size:13px;}
+.diagnostic-table td {border-top:1px solid var(--line);}
+.diagnostic-table strong {font-weight:530;}
+.diagnostic-table small {margin-left:10px;}
+.diagnostic-table [data-tone]::before {content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin:0 8px 2px 0;background:currentColor;}
+.diagnostic-table [data-tone=bad] {color:var(--danger);}
+.diagnostic-table [data-tone=good] {color:var(--good);}
+@media (max-width:900px) {
+  .diagnostic-table small {display:block;margin:0;}
+  .weather-estimate small {margin:0;width:100%;}
+}
+@media (max-width:680px) {
+  .diagnostic-table,.diagnostic-table tbody {display:block;}
+  .diagnostic-table thead {display:none;}
+  .diagnostic-table tr {display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;border-top:1px solid var(--line);padding:14px 0;}
+  .diagnostic-table td {border:0;padding:0;font-size:13px;}
+  .diagnostic-table td:nth-child(2) {text-align:right;}
+  .diagnostic-table td[data-label]::before {float:left;content:attr(data-label);color:var(--muted);font-size:12px;}
+  .diagnostics-heading>div {gap:6px;}
+  .diagnostics-heading .secondary-button {padding-inline:10px;}
+  .diagnostics-heading span {font-size:11px;}
+  .primary-tabs {gap:8px;}
+}

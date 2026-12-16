@@ -223,3 +223,28 @@ func TestRainSampleGapsAndInvalidDailyEndsAreRejected(t *testing.T) {
 		t.Fatal("invalid daily validity period accepted")
 	}
 }
+
+func TestDiagnosticsCountOnlyActualWeatherReads(t *testing.T) {
+	now := time.Date(2026, 12, 16, 14, 0, 0, 0, time.UTC)
+	var requests atomic.Int32
+	client := validityClient(t, &now, validRainPayload(now), validDailyPayload(now), &requests)
+	if _, err := client.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	before := client.Diagnostics()
+	if len(before) != 4 || before[0].Name != "current" || before[3].Name != "daily" || before[3].Interval != 3600 {
+		t.Fatalf("%+v", before)
+	}
+	now = now.Add(time.Minute)
+	if _, err := client.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for i, r := range client.Diagnostics() {
+		if r != before[i] || r.LastSuccess.IsZero() || r.Failures != 0 {
+			t.Fatal("a cached request changed the diagnostic counters")
+		}
+	}
+	if requests.Load() != 4 {
+		t.Fatal("unexpected requests")
+	}
+}

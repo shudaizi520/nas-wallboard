@@ -1,8 +1,33 @@
 import { createPoller } from './poller.js';
-import { renderDashboard, renderFetchError } from './view.js?v=31';
-import { createThemeRenderer } from './themes.js?v=6';
+import { renderDashboard, renderFetchError } from './view.js?v=32';
+import { createThemeRenderer } from './themes.js?v=7';
+import {clientVersionFromSearch, clientVersionStatus, normalizeReleaseVersion} from './versions.js';
 
 const root = document;
+let bundle = '', reportedClient = '';
+function noticeUpdate(headers, version) {
+  const current = headers.get('X-Wallboard-UI') || version;
+  if (current && bundle && current !== bundle) {
+    // The API and document must agree. Bound reloads even during a rolling deployment.
+    const key = 'wallboard:last-ui-reload';
+    try {
+      if (Date.now() - Number(sessionStorage.getItem(key) || 0) > 60000) {
+        sessionStorage.setItem(key, String(Date.now()));
+        window.location.reload();
+        return;
+      }
+      return; // Recheck a second deployment after the cooldown.
+    } catch { /* Storage disabled: keep the live page usable. */ }
+  }
+  if (current) bundle = current;
+  const client = normalizeReleaseVersion(headers.get('X-Wallboard-Client'));
+  if (client && client !== reportedClient && window.chrome?.webview?.postMessage) {
+    const installed = clientVersionFromSearch(location.search);
+    const available = clientVersionStatus(client, installed).tone === 'warn';
+    window.chrome.webview.postMessage({type:'client-update',version:client,available});
+    reportedClient = client;
+  }
+}
 const themes = createThemeRenderer(root.querySelector('.glass-panel'));
 const params = new URLSearchParams(location.search);
 const previewTheme = params.has('preview') ? params.get('theme') : null;
@@ -41,6 +66,7 @@ async function fetchDashboard() {
     const view = await response.json();
     const panel = root.querySelector('.glass-panel');
     const version = response.headers.get('X-Wallboard-Version') || '';
+    noticeUpdate(response.headers, version);
     if (panel && panel.dataset.serverVersion !== version) panel.dataset.serverVersion = version;
     return view;
   } finally {
@@ -54,6 +80,14 @@ const poller = createPoller({
   onError: () => { if (!themes.failed()) renderFetchError(root); },
 });
 
+window.addEventListener('online', () => poller.refresh());
+if (params.get('desktop') === '1') {
+  window.chrome?.webview?.addEventListener?.('message', ({data}) => {
+    if (data?.type !== 'power' || typeof data.paused !== 'boolean') return;
+    poller.setPaused(data.paused);
+    themes.setPaused(data.paused);
+  });
+}
 poller.start();
 showSetupState();
 window.addEventListener('pagehide', () => poller.stop(), {once: true});

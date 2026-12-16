@@ -57,3 +57,14 @@ test('separate forecast hazards remain in details without repeating already expl
   assert.equal(view.weatherForecastDetail({condition:'晴',detail:'白天晴 · 阵风20米/秒 · 紫外线很强(9)',hazard:'强风/强紫外线'}),'白天晴 · 阵风20米/秒 · 紫外线很强(9)');
   assert.equal(view.weatherForecastDetail({condition:'晴',detail:'',hazard:'强紫外线'}),'晴 · 预报强紫外线');
 });
+
+test('daily forecast shows six unique dates and keeps the rollover day out of the temperature scale', () => {
+  const days = ['今天','周四','周五','周六','周日','周一','周二'].map((label,i) => ({
+    date: `2026-12-${16+i}`, label, icon:'weather-cloudy', condition:'多云',
+    high:i===6?'40°':'20°', low:'15°',
+  }));
+  const raw = {id:'weather',forecast_days:[days[0], ...days]};
+  const shown = normalizeDashboard({activities:[raw]}).activities[0].forecastDays;
+  assert.deepEqual(shown.map(d => d.label), ['今天','周四','周五','周六','周日','周一']);
+  assert.equal(view.weatherTemperatureRanges(shown,'17°')[0].width, 100);
+});

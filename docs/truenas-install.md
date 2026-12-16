@@ -113,3 +113,14 @@ http://你的-NAS-地址:18082/setup
 ## 10. 卸载
 
 先在 Windows 托盘退出小组件并取消开机启动，再从 TrueNAS Apps 删除 Wallboard App。默认保留 `nas-wallboard-data` 卷以便回滚；只有在确认不再需要配置、密钥和备份后，才在 TrueNAS 的存储界面单独删除该卷。不要运行宽泛的递归删除命令。
+
+### 从临时补丁回到正式镜像
+
+在切换前导出应用的原始 Compose 和数据备份。先验证发布包及镜像摘要。若当前使用 TrueNAS 短格式挂载和固定摘要的镜像，可以在本地用 `app.config` 导出的 JSON 生成候选配置。输入和输出可能包含私有设置，请保存在受限目录，勿提交仓库。
+
+```sh
+go run ./tools/release --from-compose original.json --repository "$REPOSITORY" \
+  --version "$VERSION" --digest "$DIGEST" --output candidate.json
+```
+
+核对两项服务的镜像摘要、版本和只读程序挂载差异。工具只移除已知命名格式的六天预报或仪表盘补丁挂载，保留数据目录、端口、主题和网卡。它不会连接 NAS 或删除程序文件。若有未知挂载请人工核对。通过 TrueNAS 更新原应用后，检查健康、就绪、桌面内容和 Windows 下载包。在稳定观察期内保留可回滚的旧镜像、程序文件和原配置。

@@ -22,6 +22,8 @@ export function createPoller({
   let started = false;
   let stopped = false;
   let inFlight = false;
+  let paused = false;
+  let failures = 0;
   let refreshAfterFlight = false;
   let timer = null;
   let unsubscribe = () => {};
@@ -35,21 +37,24 @@ export function createPoller({
   };
 
   const schedule = () => {
-    if (stopped) return;
+    if (stopped || paused) return;
     clearTimer();
-    const delay = environment.isVisible() ? visibleEvery : hiddenEvery;
+    const backoff = Math.min(hiddenEvery, visibleEvery * (2 ** Math.max(0, failures - 1)));
+    const delay = environment.isVisible() ? backoff : hiddenEvery;
     timer = environment.setTimeout(run, delay);
   };
 
   const run = async () => {
-    if (stopped || inFlight) return;
+    if (stopped || paused || inFlight) return;
     clearTimer();
     inFlight = true;
     try {
       const data = await fetchStatus();
-      if (!stopped) onData(data);
+      failures = 0;
+      if (!stopped && !paused) onData(data);
     } catch (error) {
-      if (!stopped) onError(error);
+      failures = Math.min(failures + 1, 8);
+      if (!stopped && !paused) onError(error);
     } finally {
       inFlight = false;
       if (stopped) return;
@@ -88,6 +93,17 @@ export function createPoller({
       stopped = true;
       clearTimer();
       unsubscribe();
+    },
+    setPaused(value) {
+      if (paused === value || stopped) return;
+      paused = value;
+      clearTimer();
+      refreshAfterFlight = false;
+      if (!paused) {
+        failures = 0;
+        if (inFlight) refreshAfterFlight = true;
+        else if (started) void run();
+      }
     },
     refresh() {
       if (stopped || inFlight) return;

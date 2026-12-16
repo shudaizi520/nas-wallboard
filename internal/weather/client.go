@@ -11,8 +11,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"example.com/nas-wallboard/internal/collector"
 	"example.com/nas-wallboard/internal/config"
 	"example.com/nas-wallboard/internal/integration"
 	"example.com/nas-wallboard/internal/model"
@@ -44,11 +46,13 @@ type refreshCache struct {
 }
 
 type Client struct {
-	cfg      config.WeatherConfig
-	endpoint *url.URL
-	http     *http.Client
-	now      func() time.Time
-	cache    refreshCache
+	cfg         config.WeatherConfig
+	endpoint    *url.URL
+	http        *http.Client
+	now         func() time.Time
+	cache       refreshCache
+	diagnosisMu sync.RWMutex
+	diagnosis   [5]collector.Diagnostic
 }
 
 func New(cfg config.WeatherConfig, httpClient *http.Client) (*Client, error) {
@@ -110,6 +114,27 @@ func (c *Client) Current(ctx context.Context) (model.WeatherStatus, error) {
 	return ProjectAt(result, c.now()), nil
 }
 
+type scheduledSource struct {
+	name     string
+	metadata *model.WeatherComponent
+	interval time.Duration
+	read     func(context.Context, *model.WeatherStatus) error
+}
+
+// One ordering for the refresh cache, per-source retries and diagnostics.
+func (c *Client) schedule(m *model.WeatherComponents) []scheduledSource {
+	sources := []scheduledSource{
+		{"current", &m.Current, currentRefreshInterval, c.readCurrent},
+		{"rain", &m.Rain, rainRefreshInterval, c.readRain},
+		{"warnings", &m.Alerts, alertRefreshInterval, c.readAlerts},
+		{"daily", &m.Forecast, forecastRefreshInterval, c.readForecast},
+	}
+	if m.Hourly != nil {
+		sources = append(sources, scheduledSource{"hourly", m.Hourly, hourlyRefreshInterval, c.readHourly})
+	}
+	return sources
+}
+
 func (c *Client) Refresh(ctx context.Context) (model.WeatherStatus, error) {
 	if !c.cfg.Enabled {
 		return model.WeatherStatus{Enabled: false, Units: c.cfg.Units}, nil
@@ -131,23 +156,7 @@ func (c *Client) Refresh(ctx context.Context) (model.WeatherStatus, error) {
 	}
 	next.status.Components = &components
 	var failures []error
-	sources := []struct {
-		metadata *model.WeatherComponent
-		interval time.Duration
-		read     func(context.Context, *model.WeatherStatus) error
-	}{
-		{&components.Current, currentRefreshInterval, c.readCurrent},
-		{&components.Rain, rainRefreshInterval, c.readRain},
-		{&components.Alerts, alertRefreshInterval, c.readAlerts},
-		{&components.Forecast, forecastRefreshInterval, c.readForecast},
-	}
-	if components.Hourly != nil {
-		sources = append(sources, struct {
-			metadata *model.WeatherComponent
-			interval time.Duration
-			read     func(context.Context, *model.WeatherStatus) error
-		}{components.Hourly, hourlyRefreshInterval, c.readHourly})
-	}
+	sources := c.schedule(&components)
 	type result struct {
 		index     int
 		value     model.WeatherStatus
@@ -174,7 +183,12 @@ func (c *Client) Refresh(ctx context.Context) (model.WeatherStatus, error) {
 					completed <- result{index: index, err: err}
 					return
 				}
+				start := time.Now()
 				err := read(ctx, &value)
+				elapsed := time.Since(start)
+				c.diagnosisMu.Lock()
+				c.diagnosis[index].Record(c.now(), elapsed, err)
+				c.diagnosisMu.Unlock()
 				completed <- result{index: index, value: value, err: err, attempted: true}
 			}(index, source.read, next.status)
 		} else if metadata.Error != "" {
@@ -284,22 +298,7 @@ func (c *Client) RetryAfter() time.Duration {
 	}
 	now := c.now()
 	var earliest time.Duration
-	sources := []struct {
-		metadata model.WeatherComponent
-		interval time.Duration
-	}{
-		{components.Current, currentRefreshInterval},
-		{components.Rain, rainRefreshInterval},
-		{components.Alerts, alertRefreshInterval},
-		{components.Forecast, forecastRefreshInterval},
-	}
-	if components.Hourly != nil {
-		sources = append(sources, struct {
-			metadata model.WeatherComponent
-			interval time.Duration
-		}{*components.Hourly, hourlyRefreshInterval})
-	}
-	for index, source := range sources {
+	for index, source := range c.schedule(components) {
 		failures := c.cache.failures[index]
 		if source.metadata.Error == "" || failures < 1 || failures > 3 {
 			continue
@@ -424,10 +423,13 @@ func (c *Client) readForecast(ctx context.Context, result *model.WeatherStatus) 
 			} `json:"temperatureMax"`
 		} `json:"days"`
 	}
-	if err := c.getJSON(ctx, "/weather/v1/daily/"+coordinates, url.Values{"days": {"5"}, "lang": {"zh"}, "localTime": {"true"}}, &daily); err != nil {
+	// Cache one extra day so the six-day display stays full across local midnight.
+	const coverage = model.WeatherDisplayDays + 1
+	if err := c.getJSON(ctx, "/weather/v1/daily/"+coordinates, url.Values{"days": {strconv.Itoa(coverage)}, "lang": {"zh"}, "localTime": {"true"}}, &daily); err != nil {
 		return fmt.Errorf("read daily forecast: %w", err)
 	}
-	forecasts := make([]model.WeatherForecast, 0, 4)
+	now := c.now()
+	forecasts := make([]model.WeatherForecast, 0, coverage-1)
 	var today *model.WeatherForecast
 	for _, day := range daily.Days {
 		start, err := parseWeatherTime(day.Start)
@@ -438,7 +440,7 @@ func (c *Client) readForecast(ctx context.Context, result *model.WeatherStatus) 
 		if err != nil || !end.After(start) {
 			return errors.New("daily forecast has invalid end time")
 		}
-		if !futureDaily(start, end, c.now()) && !currentDaily(start, end, c.now()) {
+		if !futureDaily(start, end, now) && !currentDaily(start, end, now) {
 			continue
 		}
 		if day.TemperatureMin.Value == nil || day.TemperatureMax.Value == nil || *day.TemperatureMin.Value > *day.TemperatureMax.Value || strings.TrimSpace(day.Daytime.Condition.Text) == "" {
@@ -469,10 +471,10 @@ func (c *Client) readForecast(ctx context.Context, result *model.WeatherStatus) 
 				forecast.WindGustMetersPerSecond = math.Max(forecast.WindGustMetersPerSecond, part.Gust.Value)
 			}
 		}
-		if currentDaily(start, end, c.now()) {
+		if currentDaily(start, end, now) {
 			copy := forecast
 			today = &copy
-		} else if len(forecasts) < 4 {
+		} else if len(forecasts) < coverage-1 {
 			forecasts = append(forecasts, forecast)
 		}
 	}
@@ -625,4 +627,20 @@ func (c *Client) getJSON(ctx context.Context, path string, query url.Values, tar
 
 func coordinate(value float64) string {
 	return strconv.FormatFloat(value, 'f', -1, 64)
+}
+
+func (c *Client) Diagnostics() []collector.Diagnostic {
+	c.diagnosisMu.RLock()
+	defer c.diagnosisMu.RUnlock()
+	var components model.WeatherComponents
+	if c.cfg.HourlyEnabled {
+		components.Hourly = &model.WeatherComponent{}
+	}
+	sources := c.schedule(&components)
+	out := append([]collector.Diagnostic(nil), c.diagnosis[:len(sources)]...)
+	for i, source := range sources {
+		out[i].Name = source.name
+		out[i].Interval = int64(source.interval / time.Second)
+	}
+	return out
 }

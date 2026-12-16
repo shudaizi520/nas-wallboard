@@ -30,7 +30,7 @@ func TestDailyRetainsPeriodRainAmount(t *testing.T) {
 			payload := fmt.Sprintf(`{"days":[{"forecastStartTime":"2026-10-12T00:00:00+08:00","forecastEndTime":"2026-10-13T00:00:00+08:00","temperatureMin":{"value":24},"temperatureMax":{"value":32},"daytime":{"condition":{"text":"小雨","code":"305"},"precipitation":{"probability":0.02,"type":"rain","amount":%s},"cloudCover":%s},"nighttime":{"condition":{"text":"多云","code":"101"},"precipitation":{"probability":0.65,"type":"rain","amount":{"value":0.45,"unit":"mm"}},"cloudCover":0.8}}]}`, tc.amount, tc.cloud)
 			client, _ := New(weatherConfig(), &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				requests++
-				if r.URL.Path != "/weather/v1/daily/22.54/114.06" || r.URL.Query().Get("days") != "5" {
+				if r.URL.Path != "/weather/v1/daily/22.54/114.06" || r.URL.Query().Get("days") != "7" {
 					t.Errorf("changed forecast request: %s", r.URL.Path)
 				}
 				return response(200, payload), nil

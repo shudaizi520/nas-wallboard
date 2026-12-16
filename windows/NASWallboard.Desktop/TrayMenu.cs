@@ -11,6 +11,7 @@ internal sealed class TrayMenu : IDisposable
     private readonly NotifyIcon icon;
     private readonly ToolStripMenuItem lockItem;
     private readonly ToolStripMenuItem autoStartItem;
+    private readonly ToolStripMenuItem updateItem;
     private string serverVersion = "尚未读取";
 
     internal TrayMenu(DesktopForm owner)
@@ -18,9 +19,11 @@ internal sealed class TrayMenu : IDisposable
         this.owner = owner;
         lockItem = new ToolStripMenuItem("移动位置", null, (_, _) => owner.ToggleLocked());
         autoStartItem = new ToolStripMenuItem("开机启动", null, (_, _) => ToggleAutoStart()) { Checked = owner.Settings.AutoStart };
+        updateItem = new ToolStripMenuItem("客户端更新", null, (_, _) => owner.OpenManagement()) { Visible = false };
         var menu = new ContextMenuStrip();
         menu.Items.AddRange([
             lockItem,
+            updateItem,
             new ToolStripMenuItem("打开内容管理", null, (_, _) => owner.OpenManagement()),
             new ToolStripMenuItem("刷新", null, (_, _) => owner.RefreshDashboard()),
             autoStartItem,
@@ -52,7 +55,17 @@ internal sealed class TrayMenu : IDisposable
         serverVersion = ReleaseVersion.Normalize(version) ?? "未知版本";
     }
 
-    internal void ResetServerVersion() => serverVersion = "尚未读取";
+    internal void ShowClientUpdate(ClientUpdateCommand update)
+    {
+        updateItem.Text = $"客户端可更新至 {update.Version}";
+        updateItem.Visible = update.Available;
+    }
+
+    internal void ResetServerVersion()
+    {
+        serverVersion = "尚未读取";
+        updateItem.Visible = false;
+    }
 
     private void ShowVersions()
     {

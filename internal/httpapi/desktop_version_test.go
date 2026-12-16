@@ -50,3 +50,19 @@ func TestClientVersionSurvivesAuthenticationRedirectOnlyAsValidatedDisplayMetada
 		t.Fatalf("unconfigured redirect = %q", response.Header().Get("Location"))
 	}
 }
+
+func TestDashboardBundleChangesOnlyWithWebContent(t *testing.T) {
+	assets := fstest.MapFS{}
+	for _, name := range []string{"index.html", "app.js", "themes.js", "view.js", "desktop.js", "versions.js", "poller.js", "styles.css", "themes.css"} {
+		assets[name] = &fstest.MapFile{Data: []byte(name)}
+	}
+	first := dashboardBuild(assets)
+	assets["downloads/desktop-version.txt"] = &fstest.MapFile{Data: []byte("v1.2.3")}
+	if first == "" || dashboardBuild(assets) != first {
+		t.Fatal("client change should not force page reload")
+	}
+	assets["app.js"].Data = []byte("another build")
+	if dashboardBuild(assets) == first {
+		t.Fatal("missed a web-only patch")
+	}
+}
