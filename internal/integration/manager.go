@@ -11,17 +11,19 @@ import (
 	"sync"
 	"time"
 
+	"example.com/nas-wallboard/internal/collector"
 	"example.com/nas-wallboard/internal/persist"
 )
 
 type RuntimeHealth struct {
-	InstanceID  string    `json:"instance_id"`
-	Type        string    `json:"type"`
-	Running     bool      `json:"running"`
-	Healthy     bool      `json:"healthy"`
-	Message     string    `json:"message"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	LastSuccess time.Time `json:"last_success"`
+	Sources     []collector.Diagnostic `json:"sources,omitempty"`
+	InstanceID  string                 `json:"instance_id"`
+	Type        string                 `json:"type"`
+	Running     bool                   `json:"running"`
+	Healthy     bool                   `json:"healthy"`
+	Message     string                 `json:"message"`
+	UpdatedAt   time.Time              `json:"updated_at"`
+	LastSuccess time.Time              `json:"last_success"`
 }
 
 type runtimeEntry struct {
@@ -140,6 +142,9 @@ func (manager *Manager) Health() []RuntimeHealth {
 				CollectionHealth() (bool, string, time.Time)
 			}); ok {
 				value.Healthy, value.Message, value.LastSuccess = reader.CollectionHealth()
+			}
+			if reader, ok := entry.collector.(interface{ Diagnostics() []collector.Diagnostic }); ok {
+				value.Sources = reader.Diagnostics()
 			}
 		}
 		result = append(result, value)

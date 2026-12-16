@@ -151,3 +151,30 @@ test('visibility restore causes exactly one immediate refresh', async () => {
   assert.equal(environment.timerCount(), 1);
   poller.stop();
 });
+
+test('pause clears scheduled reads, resume coalesces while busy and online resets delay', async () => {
+  const environment = fakeEnvironment(), first = deferred();
+  let calls = 0;
+  const p = createPoller({environment, fetchStatus: () => ++calls === 1 ? first.promise : {}, onData(){}, onError(){}});
+  p.start(); p.setPaused(true); p.refresh(); p.setPaused(false); p.setPaused(false);
+  assert.equal(calls, 1);
+  first.resolve({}); await settle();
+  assert.equal(calls, 2);
+  p.setPaused(true);
+  assert.equal(environment.timerCount(), 0);
+  p.setPaused(false); await settle();
+  assert.equal(calls, 3);
+  assert.equal(environment.timerCount(), 1);
+  p.stop();
+});
+test('offline reads back off up to a minute and recover to five seconds', async () => {
+  const environment = fakeEnvironment();
+  let offline = true;
+  const p = createPoller({environment, fetchStatus(){if(offline)throw Error('offline');return {};},onData(){},onError(){}});
+  p.start();
+  for (let i=0;i<5;i++) environment.runNext();
+  assert.deepEqual(environment.delays,[5000,10000,20000,40000,60000,60000]);
+  offline = false; p.refresh(); await settle();
+  assert.equal(environment.delays.at(-1),5000);
+  p.stop();
+});

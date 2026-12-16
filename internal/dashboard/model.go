@@ -64,6 +64,7 @@ type WeatherDay struct {
 	High      string `json:"high"`
 	Low       string `json:"low"`
 	Rain      string `json:"rain"`
+	NightRain string `json:"night_rain,omitempty"`
 	Hazard    string `json:"hazard,omitempty"`
 	Detail    string `json:"detail"`
 }

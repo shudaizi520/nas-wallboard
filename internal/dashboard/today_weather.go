@@ -32,7 +32,8 @@ func addTodayMainWeather(activity *Activity, weather model.WeatherStatus, now ti
 	// samples disagree. Short light rain/showers may be summarized separately.
 	protectedRank, protectedIcon, protectedCondition := 0, "", ""
 	protectedRain := ""
-	for _, period := range []forecastPeriod{dailyForecastPeriod(*day, false), dailyForecastPeriod(*day, true)} {
+	protectedNight := ""
+	for i, period := range []forecastPeriod{dailyForecastPeriod(*day, false), dailyForecastPeriod(*day, true)} {
 		// A day/night total can include past hours or tomorrow morning.
 		// With full coverage, judge light rain by the remaining hours instead.
 		if len(hours) > 0 && briefRainCode(period.code) {
@@ -43,11 +44,14 @@ func addTodayMainWeather(activity *Activity, weather model.WeatherStatus, now ti
 		if rank > protectedRank && strings.TrimSpace(period.condition) != "" {
 			protectedRank, protectedIcon, protectedCondition = rank, icon, condition
 			protectedRain = forecastProbabilityBadge(period.probability, period.probabilityMissing)
+			if i == 1 {
+				protectedNight = protectedRain
+			}
 		}
 	}
 	if protectedRank > 0 {
 		row := &(*activity.ForecastDays)[index]
-		row.Icon, row.Condition, row.Rain = protectedIcon, protectedCondition, protectedRain
+		row.Icon, row.Condition, row.Rain, row.NightRain = protectedIcon, protectedCondition, protectedRain, protectedNight
 	}
 	if len(hours) == 0 {
 		return
@@ -127,9 +131,9 @@ func addTodayMainWeather(activity *Activity, weather model.WeatherStatus, now ti
 	if icon != "" {
 		row := &(*activity.ForecastDays)[index]
 		row.Icon, row.Condition = icon, condition
-		row.Rain = ""
+		row.Rain, row.NightRain = "", ""
 		if riskIcon != "" && !riskFromHourly {
-			row.Rain = protectedRain
+			row.Rain, row.NightRain = protectedRain, protectedNight
 		}
 		row.Detail += " · " + description + condition + suffix
 	}

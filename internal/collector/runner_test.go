@@ -88,7 +88,7 @@ func waitJobCompleted(t *testing.T, runner *Runner, name string) {
 	defer ticker.Stop()
 	for {
 		runner.mu.RLock()
-		completed := !runner.results[name].success.IsZero()
+		completed := !runner.results[name].LastSuccess.IsZero()
 		runner.mu.RUnlock()
 		if completed {
 			return

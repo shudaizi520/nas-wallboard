@@ -3,6 +3,8 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -60,6 +62,8 @@ type server struct {
 	store              *state.Store
 	assets             fs.FS
 	version            string
+	uiBuild            string
+	clientVersion      string
 	builder            *dashboard.Builder
 	manager            *dashboard.SettingsManager
 	configState        *persist.Store
@@ -87,6 +91,7 @@ func New(dependencies Dependencies) http.Handler {
 		dependencies.Clock = time.Now
 	}
 	s := &server{
+		uiBuild: dashboardBuild(dependencies.Assets), clientVersion: desktop.PackagedVersion(dependencies.Assets),
 		store: dependencies.RuntimeStore, assets: dependencies.Assets, version: dependencies.Version,
 		builder: dependencies.Builder, manager: dependencies.DashboardManager, configState: dependencies.State,
 		secrets: dependencies.Secrets, auth: dependencies.Auth, limiter: dependencies.Limiter,
@@ -253,6 +258,12 @@ func (s *server) dashboard(w http.ResponseWriter, request *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Wallboard-Version", s.version)
+	if s.uiBuild != "" {
+		w.Header().Set("X-Wallboard-UI", s.uiBuild)
+	}
+	if s.clientVersion != "" {
+		w.Header().Set("X-Wallboard-Client", s.clientVersion)
+	}
 	w.WriteHeader(http.StatusOK)
 	if request.Method == http.MethodHead {
 		return
@@ -364,4 +375,22 @@ func securityHeaders(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, request)
 	})
+}
+
+// Compute once, so a same-version UI fix refreshes the widget while an
+// unrelated backend change leaves a working dashboard in place.
+func dashboardBuild(assets fs.FS) string {
+	if assets == nil {
+		return ""
+	}
+	h := sha256.New()
+	for _, name := range []string{"index.html", "app.js", "themes.js", "view.js", "desktop.js", "versions.js", "poller.js", "styles.css", "themes.css"} {
+		data, err := fs.ReadFile(assets, name)
+		if err != nil {
+			return ""
+		}
+		h.Write([]byte(name))
+		h.Write(data)
+	}
+	return hex.EncodeToString(h.Sum(nil)[:12])
 }

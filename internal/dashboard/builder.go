@@ -793,7 +793,7 @@ func weatherForecastDays(weather model.WeatherStatus) WeatherDayList {
 	seen := map[string]bool{}
 	weekdays := [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
 	for _, forecast := range forecasts {
-		if len(days) == 5 {
+		if len(days) == model.WeatherDisplayDays {
 			break
 		}
 		if forecast.StartAt.IsZero() || !forecast.EndAt.After(forecast.StartAt) || strings.TrimSpace(forecast.Condition) == "" || invalidTemperature(forecast.TemperatureMin) || invalidTemperature(forecast.TemperatureMax) || forecast.TemperatureMin > forecast.TemperatureMax {
@@ -810,11 +810,15 @@ func weatherForecastDays(weather model.WeatherStatus) WeatherDayList {
 		}
 		period, night := dailyForecastPeriod(forecast, false), dailyForecastPeriod(forecast, true)
 		nightRisk := strings.TrimSpace(night.condition) != "" && night.protectionRank() >= 2 && night.protectionRank() > period.protectionRank()
+		nightBadge := overnightBadge(period, night)
 		if nightRisk {
 			period = night
 		}
 		class, condition := period.presentation()
 		rain := forecastProbabilityBadge(period.probability, period.probabilityMissing)
+		if nightRisk {
+			nightBadge = rain
+		}
 		wind, gust, uv := forecast.WindScale, forecast.WindGustMetersPerSecond, forecast.UVIndex
 		hazard := weatherHazardDetail(model.WeatherStatus{WindScale: &wind, WindGustMetersPerSecond: &gust, UVIndex: &uv})
 		badge := ""
@@ -855,7 +859,7 @@ func weatherForecastDays(weather model.WeatherStatus) WeatherDayList {
 				detail += " · " + rainPeriod.name + "预报降水量" + strconv.FormatFloat(*rainPeriod.amount, 'f', -1, 64) + "mm"
 			}
 		}
-		days = append(days, WeatherDay{Date: date, Label: label, Icon: string(class), Condition: condition, High: weatherTemperature(forecast.TemperatureMax, weather.Units), Low: weatherTemperature(forecast.TemperatureMin, weather.Units), Rain: rain, Hazard: badge, Detail: detail})
+		days = append(days, WeatherDay{Date: date, Label: label, Icon: string(class), Condition: condition, High: weatherTemperature(forecast.TemperatureMax, weather.Units), Low: weatherTemperature(forecast.TemperatureMin, weather.Units), Rain: rain, NightRain: nightBadge, Hazard: badge, Detail: detail})
 	}
 	return days
 }

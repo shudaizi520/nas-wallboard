@@ -7,7 +7,7 @@ using NASWallboard.Desktop.Core;
 
 namespace NASWallboard.Desktop;
 
-internal sealed class DesktopForm : Form
+internal sealed partial class DesktopForm : Form
 {
     private readonly SettingsStore settingsStore;
     private WebView2 browser = new() { Dock = DockStyle.Fill };
@@ -57,6 +57,8 @@ internal sealed class DesktopForm : Form
         };
         DpiChanged += (_, _) => ReapplyCssSize();
         FormClosing += OnClosing;
+        SystemEvents.SessionSwitch += SessionChanged;
+        SystemEvents.PowerModeChanged += PowerChanged;
         SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
         StartupLog.Write("desktop form constructor completed");
     }
@@ -161,7 +163,7 @@ internal sealed class DesktopForm : Form
     {
         if (closing || showingFallback || !ReferenceEquals(sender, browser.CoreWebView2) || e.NavigationId != navigationId) return;
         ApplyRecoveryAction(recovery.NavigationCompleted(recovery.Attempt, e.IsSuccess, DateTimeOffset.UtcNow));
-        if (e.IsSuccess) UpdateMovableMode();
+        if (e.IsSuccess) { UpdateMovableMode(); SendPowerState(); }
     }
 
     private void WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -184,6 +186,9 @@ internal sealed class DesktopForm : Form
                 break;
             case RenderFailedCommand:
                 ApplyRecoveryAction(recovery.Fail(recovery.Attempt, DateTimeOffset.UtcNow, false));
+                break;
+            case ClientUpdateCommand update:
+                tray?.ShowClientUpdate(update);
                 break;
             case VersionCommand version:
                 tray?.UpdateServerVersion(version.Version);
@@ -340,7 +345,7 @@ internal sealed class DesktopForm : Form
     private void UpdateRecoveryTimer()
     {
         if (closing) return;
-        if (recovery.HasPendingWork) retryTimer.Start();
+        if (!power.Paused && recovery.HasPendingWork) retryTimer.Start();
         else retryTimer.Stop();
     }
 
@@ -465,7 +470,7 @@ internal sealed class DesktopForm : Form
 
     private void UpdateDragMonitoring()
     {
-        if (settings.Locked) dragTimer.Stop();
+        if (settings.Locked || power.Paused) dragTimer.Stop();
         else dragTimer.Start();
     }
 
@@ -610,6 +615,8 @@ internal sealed class DesktopForm : Form
         closing = true;
         recovery.Dispose();
         dragTimer.Stop();
+        SystemEvents.SessionSwitch -= SessionChanged;
+        SystemEvents.PowerModeChanged -= PowerChanged;
         SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
         tray?.Dispose();
         DetachBrowserEvents(browser);

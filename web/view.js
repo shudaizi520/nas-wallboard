@@ -54,9 +54,9 @@ function normalizeForecastDays(value) {
       || !/^-?\d+(?:\.\d+)?°F?$/.test(day?.high) || !/^-?\d+(?:\.\d+)?°F?$/.test(day?.low)) return false;
     dates.add(day.date);
     return true;
-  }).slice(0, 5).map(day => ({
+  }).slice(0, 6).map(day => ({
     date: day.date, label: day.label, icon: icon(day.icon), condition: day.condition,
-    high: day.high, low: day.low, rain: text(day.rain), detail: text(day.detail), hazard: text(day.hazard),
+    high: day.high, low: day.low, rain: text(day.rain), ...(text(day.night_rain) ? {nightRain: text(day.night_rain)} : {}), detail: text(day.detail), hazard: text(day.hazard),
   }));
 }
 

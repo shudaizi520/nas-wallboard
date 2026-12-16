@@ -1112,3 +1112,73 @@ test('old desktop selections and retired preview links resolve to borderless', a
   await page.goto(baseURL + '/?desktop=1');
   await expect(page.locator('.theme-content.tiles')).toBeVisible();
 });
+
+test('desktop pauses reads, resumes once and reloads once per bundle switch', async ({page})=>{
+  let requests=0, bundle='first', documents=0;
+  await page.clock.install();
+  await page.addInitScript(()=>{
+    window.chrome ??= {};
+    const host = new EventTarget();
+    window.__posted=[];
+    host.postMessage=msg=>window.__posted.push(msg);
+    window.chrome.webview=host;
+  });
+  page.on('framenavigated',frame=>{if(frame===page.mainFrame())documents++});
+  await page.route('**/api/dashboard',route=>{
+    requests++;
+    return route.fulfill({json:{...fixture,theme:'free'},headers:{
+      'X-Wallboard-UI':bundle,'X-Wallboard-Version':'v1.0.34','X-Wallboard-Client':'v1.0.34',
+    }});
+  });
+  await page.goto(baseURL+'/?desktop=1&client_version=v1.0.33',{waitUntil:'networkidle'});
+  expect(await page.evaluate(()=>window.__posted.filter(x=>x.type==='client-update'))).toEqual([{type:'client-update',version:'v1.0.34',available:true}]);
+  const send=paused=>page.evaluate(paused=>window.chrome.webview.dispatchEvent(new MessageEvent('message',{data:{type:'power',paused}})),paused);
+  await send(true);
+  await page.clock.fastForward(120000);
+  expect(requests).toBe(1);
+  await send(false);
+  await send(false);
+  await expect.poll(()=>requests).toBe(2);
+  await page.waitForLoadState('networkidle');
+  bundle='second';
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await expect.poll(()=>documents).toBe(2);
+  await page.waitForLoadState('networkidle');
+  await page.clock.fastForward(10000);
+  await expect.poll(()=>requests).toBeGreaterThanOrEqual(5);
+  expect(documents).toBe(2);
+});
+test('diagnostics adapts to mobile and filters without requesting new samples', async ({page},testInfo)=>{
+  let reads=0;
+  const stamp='2026-12-16T07:30:00Z';
+  function group(type,sources) {
+    return {type,running:true,healthy:true,sources:sources.map(([name,interval_seconds,duration_ms,age,failures=0])=>({
+      name,interval_seconds,duration_ms,failures,reason:failures?'请求超时':'',
+      attempted_at:stamp,last_success:new Date(Date.parse(stamp)-age*1000).toISOString(),
+    }))};
+  }
+  const integrations=[
+    group('truenas',[['realtime',5,18,2],['system',60,8,19],['disks',60,23,19]]),
+    group('home_assistant',[['home_assistant:power',15,7,6],['home_assistant:fan',15,5000,63,2]]),
+    group('qweather',[['current',600,126,320],['hourly',1800,231,670],['daily',3600,162,1185],['rain',300,84,15],['warnings',300,93,15]]),
+  ];
+  await page.route('**/api/manage/overview',route=>{reads++;return route.fulfill({json:{sampled_at:stamp,integrations}})});
+  await page.goto(baseURL+'/manage',{waitUntil:'networkidle'});
+  await page.getByRole('tab',{name:'运行诊断'}).click();
+  const table=page.getByRole('table',{name:'采集明细'});
+  await expect(table.locator('tbody tr')).toHaveCount(10);
+  await expect(page.locator('.weather-estimate')).toContainText('24,552');
+  for(const width of [1280,360]){
+    await page.setViewportSize({width,height:940});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({path:testInfo.outputPath('diagnostics-'+width+'.png'),fullPage:true});
+  }
+  const count=reads;
+  await page.getByRole('button',{name:/只看异常/}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await expect(table).toContainText('请求超时');
+  expect(reads).toBe(count);
+  await page.locator('#diagnostic-refresh').click();
+  await expect.poll(()=>reads).toBe(count+1);
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+});

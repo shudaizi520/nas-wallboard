@@ -1,7 +1,7 @@
 import {createSettingsSection, setInlineStatus} from './manage-ui.js';
 import {clientVersionFromSearch, clientVersionStatus, updateMessage} from './versions.js';
 
-const collectionNames = {truenas:'TrueNAS',plex:'Plex',jellyfin:'Jellyfin',qbittorrent:'qBittorrent',home_assistant:'Home Assistant',qweather:'和风天气',scrutiny:'Scrutiny',uptime_kuma:'Uptime Kuma'};
+export const collectionNames = {truenas:'TrueNAS',plex:'Plex',jellyfin:'Jellyfin',qbittorrent:'qBittorrent',home_assistant:'Home Assistant',qweather:'和风天气',scrutiny:'Scrutiny',uptime_kuma:'Uptime Kuma'};
 function isHealthy(item) {
   return item.running && item.healthy;
 }
@@ -55,6 +55,7 @@ export function overviewRows(data = {}, installedClient = null) {
     {
       id: 'application', title: 'NAS 服务端',
       value: data.version || '未知版本', tone: 'neutral', update: true,
+      detail: buildLabel(data.version),
     },
     {
       id: 'truenas', title: 'TrueNAS',
@@ -81,6 +82,7 @@ export function createOverviewPoller(documentRef, load, setTimer = setTimeout, c
   };
   const run = async () => {
     if (stopped || loading || documentRef.hidden) return;
+    clearTimer(timer);
     loading = true;
     try { await load(); } finally { loading = false; schedule(); }
   };
@@ -198,4 +200,12 @@ export function createOverviewPage(root, api, documentRef = document) {
     list.replaceChildren(summaryBlock(documentRef, overviewSummary(data)), ...sections);
   };
   return createOverviewPoller(documentRef, render);
+}
+
+export function buildLabel(version = '') {
+  if (!/^v?\d+\.\d+\.\d+/.test(version)) return '开发构建';
+  const base = version.split('+')[0];
+  if (base.includes('-')) return '预览版';
+  if (/\+(sixdays|dial|patch)\./.test(version)) return '本地补丁';
+  return version.includes('+') ? '自定义构建' : '正式版';
 }

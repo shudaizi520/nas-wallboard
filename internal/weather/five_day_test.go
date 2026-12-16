@@ -11,16 +11,16 @@ import (
 	"example.com/nas-wallboard/internal/model"
 )
 
-func TestFiveDayForecastUsesOneRequestAndRetainsToday(t *testing.T) {
+func TestDailyForecastKeepsSixDaysAcrossMidnightInOneRequest(t *testing.T) {
 	now := time.Date(2026, 10, 10, 8, 0, 0, 0, time.FixedZone("", 8*3600))
 	requests := 0
 	client, err := New(weatherConfig(), &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		requests++
-		if r.URL.Query().Get("days") != "5" {
-			t.Errorf("forecast coverage query = %q; want five days in one request", r.URL.Query().Get("days"))
+		if r.URL.Query().Get("days") != "7" {
+			t.Errorf("forecast coverage query = %q; want six days plus the rollover day in one request", r.URL.Query().Get("days"))
 		}
 		days := ""
-		for i := 0; i < 5; i++ {
+		for i := 0; i < 7; i++ {
 			if i > 0 {
 				days += ","
 			}
@@ -42,8 +42,13 @@ func TestFiveDayForecastUsesOneRequestAndRetainsToday(t *testing.T) {
 		Today *model.WeatherForecast `json:"today_forecast"`
 	}
 	_ = json.Unmarshal(encoded, &decoded)
-	if requests != 1 || decoded.Today == nil || len(got.Forecasts) != 4 {
-		t.Fatalf("five-day coverage missing: today=%v future=%d requests=%d", decoded.Today, len(got.Forecasts), requests)
+	if requests != 1 || decoded.Today == nil || len(got.Forecasts) != 6 {
+		t.Fatalf("midnight buffer missing: today=%v future=%d requests=%d", decoded.Today, len(got.Forecasts), requests)
+	}
+	midnight := time.Date(2026, 10, 11, 0, 0, 0, 0, now.Location())
+	rolled := ProjectAt(got, midnight.UTC())
+	if rolled.TodayForecast == nil || !rolled.TodayForecast.StartAt.Equal(midnight) || len(rolled.Forecasts) != 5 || !rolled.Forecasts[4].StartAt.Equal(midnight.AddDate(0, 0, 5)) {
+		t.Fatalf("incomplete six-day forecast at local midnight: today=%v future=%d", rolled.TodayForecast, len(rolled.Forecasts))
 	}
 }
 

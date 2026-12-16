@@ -47,6 +47,8 @@ type trueNASRuntime struct {
 	runner *collector.Runner
 }
 
+func (r *trueNASRuntime) Diagnostics() []collector.Diagnostic { return r.runner.Diagnostics() }
+
 func (r *trueNASRuntime) CollectionHealth() (bool, string, time.Time) {
 	return r.runner.CollectionHealth()
 }
@@ -158,7 +160,7 @@ func buildCollector(options RuntimeOptions, id string, metadata integration.Meta
 			options.Store.SetWeather(value, err)
 			return err
 		}
-		return collector.NewRunner([]collector.Job{{Name: id, Every: metadata.MinimumRefresh, MinimumEvery: metadata.MinimumRefresh, Timeout: timeout, Run: run, RetryOnFailure: true, RetryAfter: client.RetryAfter}}), nil
+		return collector.NewRunner([]collector.Job{{Name: id, Every: metadata.MinimumRefresh, MinimumEvery: metadata.MinimumRefresh, Timeout: timeout, Run: run, RetryOnFailure: true, RetryAfter: client.RetryAfter, Sources: client.Diagnostics}}), nil
 	case "plex":
 		client, err := plex.New(config.PlexConfig{URL: stringSetting(settings, "url", ""), Token: secretString(secrets, "token"), CallTimeout: config.Duration{Duration: timeout}}, httpClient)
 		if err != nil {

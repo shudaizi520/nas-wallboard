@@ -6,6 +6,7 @@ public abstract record BrowserCommand;
 public sealed record ResizeCommand(int Width, int Height, bool Ready = true) : BrowserCommand;
 public sealed record RetryCommand : BrowserCommand;
 public sealed record RenderFailedCommand : BrowserCommand;
+public sealed record ClientUpdateCommand(string Version, bool Available) : BrowserCommand;
 public sealed record VersionCommand(string Version) : BrowserCommand;
 
 public static class BrowserMessage
@@ -44,10 +45,18 @@ public static class BrowserMessage
                 case "render-failed":
                     command = new RenderFailedCommand();
                     return true;
+                case "client-update":
                 case "version":
                     if (!root.TryGetProperty("version", out var versionElement) || versionElement.ValueKind != JsonValueKind.String) return false;
                     var version = ReleaseVersion.Normalize(versionElement.GetString());
                     if (version is null) return false;
+                    if (type.GetString() == "client-update")
+                    {
+                        if (!root.TryGetProperty("available", out var available) ||
+                            available.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
+                        command = new ClientUpdateCommand(version, available.GetBoolean());
+                        return true;
+                    }
                     command = new VersionCommand(version);
                     return true;
                 default:

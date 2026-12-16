@@ -22,15 +22,22 @@ type Options struct {
 	Digest     string
 }
 
-func Render(template []byte, options Options) ([]byte, error) {
+func (options Options) validate() error {
 	if !repositoryPattern.MatchString(options.Repository) {
-		return nil, errors.New("repository must be owner/name")
+		return errors.New("repository must be owner/name")
 	}
 	if !versionPattern.MatchString(options.Version) {
-		return nil, errors.New("version must be a semantic version tag beginning with v")
+		return errors.New("version must be a semantic version tag beginning with v")
 	}
 	if !digestPattern.MatchString(options.Digest) {
-		return nil, errors.New("digest must be a sha256 OCI digest")
+		return errors.New("digest must be a sha256 OCI digest")
+	}
+	return nil
+}
+
+func Render(template []byte, options Options) ([]byte, error) {
+	if err := options.validate(); err != nil {
+		return nil, err
 	}
 	image := "ghcr.io/" + strings.ToLower(options.Repository) + "@" + options.Digest
 	replacer := strings.NewReplacer("{{IMAGE}}", image, "{{VERSION}}", options.Version)
@@ -47,13 +54,39 @@ func main() {
 	repository := flag.String("repository", "", "GitHub owner/name")
 	version := flag.String("version", "", "release tag")
 	digest := flag.String("digest", "", "published image digest")
+	existing := flag.String("from-compose", "", "existing TrueNAS app.config JSON to upgrade offline")
 	flag.Parse()
+	options := Options{Repository: *repository, Version: *version, Digest: *digest}
+	if *existing != "" {
+		data, err := os.ReadFile(*existing)
+		if err != nil {
+			fatal(err)
+		}
+		output, err := Upgrade(data, options)
+		if err != nil {
+			fatal(err)
+		}
+		// May contain user settings. Never overwrite the rollback copy.
+		file, err := os.OpenFile(*outputPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			fatal(err)
+		}
+		_, err = file.Write(output)
+		closeErr := file.Close()
+		if err != nil {
+			fatal(err)
+		}
+		if closeErr != nil {
+			fatal(closeErr)
+		}
+		return
+	}
 
 	template, err := os.ReadFile(*templatePath)
 	if err != nil {
 		fatal(err)
 	}
-	output, err := Render(template, Options{Repository: *repository, Version: *version, Digest: *digest})
+	output, err := Render(template, options)
 	if err != nil {
 		fatal(err)
 	}

@@ -876,3 +876,11 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
     padding-inline: 7px;
   }
 }
+
+.theme-content .rain .probability-drop {
+  display: inline-block;
+  width: .74em;
+  height: 1em;
+  vertical-align: -.07em;
+  margin-right: 2px;
+}
