@@ -88,7 +88,8 @@ for (const theme of ['free', 'tiles']) test(`desktop theme ${theme} fits at 300p
   const panel=page.locator('.glass-panel[data-ready=true]');
   await expect(panel.locator('.slot')).toHaveCount(6);
   await expect(panel.locator('.day')).toHaveCount(6);
-  await expect(panel.locator('.slot .rain')).toHaveText(['雨65%','雨65%']);
+  await expect(panel.locator('.slot .rain')).toHaveText(['65%','65%']);
+  await expect(panel.locator('.slot .rain .probability-drop')).toHaveCount(2);
   await expect(panel.locator('.weather-reminder-fixed')).toHaveText('暴雨橙色预警');
   await expect(panel.locator('.health-strip')).toBeHidden();
   await expect(panel.locator(theme==='tiles'?'.cpu .ring':'.trend')).toBeVisible();
@@ -241,9 +242,28 @@ for(const theme of ['free','tiles']) test('night rain and dry sky probability at
   await page.goto('http://wallboard.test/?desktop=1');
   const strip=page.locator('.week');
   await expect(strip.locator('.day')).toHaveCount(6);
-  await expect(strip.locator('.day .rain')).toHaveText(['夜雨33%','雨75%','雨90%','67%','43%']);
-  await expect(strip.locator('.probability-drop')).toHaveCount(2);
+  const badges=strip.locator('.day .rain');
+  await expect(badges).toHaveText(['夜33%','75%','90%','67%','43%']);
+  await expect(badges.locator('.probability-drop')).toHaveCount(5);
+  await expect(badges.first()).toHaveAccessibleName('夜间降水概率33%');
+  await expect(badges.nth(3)).toHaveAccessibleName('降水概率67%');
+  await expect(strip.locator('.day .wx use')).toHaveCount(6);
   expect(await strip.locator('.day').evaluateAll(nodes=>nodes.every(n=>n.scrollWidth<=n.clientWidth+1))).toBe(true);
   await page.evaluate(()=>document.documentElement.style.setProperty('background','#142339','important'));
   await strip.screenshot({path:testInfo.outputPath('week-'+theme+'.png')});
+
+  const height = (await strip.boundingBox()).height;
+  Object.assign(rows[1], {icon:'weather-storm',condition:'雷阵雨',rain:'45%',night_rain:'100%'});
+  Object.assign(rows[2], {icon:'weather-snow',condition:'小雪',rain:'100%'});
+  await page.reload();
+  await expect(badges).toHaveText(['夜100%','100%','90%','67%','43%']);
+  await expect(badges.locator('.probability-drop')).toHaveCount(5);
+  expect((await strip.boundingBox()).height).toBe(height);
+  expect(await badges.evaluateAll(nodes=>nodes.every(badge=>{
+    const day=badge.closest('.day');
+    const low=day.querySelector('.temps span').getBoundingClientRect();
+    const box=badge.getBoundingClientRect();
+    return box.right<=day.getBoundingClientRect().right+1 &&
+      (box.top>=low.bottom || box.right<=low.left);
+  }))).toBe(true);
 });
