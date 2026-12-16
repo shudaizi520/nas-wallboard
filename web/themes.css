@@ -95,10 +95,18 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
   font-size: 14px;
 }
 .theme-content .rain {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   font-size: 11px;
   color: var(--ice);
   font-weight: 500;
   white-space: nowrap;
+}
+.theme-content .probability-drop {
+  width: .74em;
+  height: 1em;
+  flex: none;
 }
 .theme-content small {
   font-size: 12px;
@@ -654,7 +662,7 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
 }
 .theme-content.tiles .day {
   display: grid;
-  grid-template-columns: 35px 22px 42px 26px 1fr 30px;
+  grid-template-columns: 35px 22px 48px 26px 1fr 30px;
   gap: 5px;
   text-align: left;
   min-height: 31px;
@@ -747,6 +755,7 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
 }
 .theme-content.tiles .day .rain {
   font-size: 10px;
+  justify-content: flex-end;
 }
 .theme-content.tiles section:not(:has(.hrs)) .current,
 .theme-content.tiles section:not(:has(.hrs)) .cpu,
@@ -875,12 +884,4 @@ html.desktop-mode.desktop-movable .glass-panel.themed {
     gap: 6px;
     padding-inline: 7px;
   }
-}
-
-.theme-content .rain .probability-drop {
-  display: inline-block;
-  width: .74em;
-  height: 1em;
-  vertical-align: -.07em;
-  margin-right: 2px;
 }

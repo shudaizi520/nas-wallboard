@@ -52,18 +52,13 @@ function weatherSymbol(item, big = false) {
   const cls = big ? 'cloud' : 'wx';
   return `<svg class="${cls} ${special[item.icon] ? '' : 'line-icon'}" aria-label="${esc(item.condition)}" viewBox="${id === 'pearlCloud' ? '0 0 120 80' : '0 0 24 24'}"><use href="#${esc(id)}"/></svg>`;
 }
-const precipitationLabels = {
-  'weather-rain': '雨', 'weather-heavy-rain': '雨', 'weather-storm': '雨',
-  'weather-freezing-rain': '雨', 'weather-snow': '雪', 'weather-heavy-snow': '雪',
-  'weather-hail': '冰雹', 'weather-sleet': '雨雪',
-};
-function chance({rain, icon, nightRain}) {
+
+const drop = '<svg class="probability-drop" aria-hidden="true" viewBox="0 0 10 14"><path fill="currentColor" d="M5 0C4 2 0 6 0 9a5 5 0 0 0 10 0C10 6 6 2 5 0Z"/></svg>';
+function chance({rain, nightRain}) {
   const probability = nightRain || rain;
   if (!probability) return '';
-  let label = precipitationLabels[icon] || '';
-  if (nightRain) label = label.length > 1 ? '夜间' : '夜' + (label || '雨');
-  const drop = '<svg class="probability-drop" aria-hidden="true" viewBox="0 0 10 14"><path fill="currentColor" d="M5 0C4 2 0 6 0 9a5 5 0 0 0 10 0C10 6 6 2 5 0Z"/></svg>';
-  return `<span class="rain" aria-label="${label || '降水概率'}${esc(probability)}">${label || drop}${esc(probability)}</span>`;
+  const label = nightRain ? '夜间降水概率' : '降水概率';
+  return `<span class="rain" role="img" aria-label="${label}${esc(probability)}">${nightRain ? '夜' : ''}${drop}${esc(probability)}</span>`;
 }
 
 function hoursBlock(input, isB) {
