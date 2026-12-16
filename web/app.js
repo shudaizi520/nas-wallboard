@@ -1,6 +1,6 @@
 import { createPoller } from './poller.js';
-import { renderDashboard, renderFetchError } from './view.js?v=30';
-import { createThemeRenderer } from './themes.js?v=5';
+import { renderDashboard, renderFetchError } from './view.js?v=31';
+import { createThemeRenderer } from './themes.js?v=6';
 
 const root = document;
 const themes = createThemeRenderer(root.querySelector('.glass-panel'));

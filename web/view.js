@@ -129,14 +129,14 @@ export function weatherForecastDetail(day) {
   return detail + (missing.length ? ` · 预报${missing.join('/')}` : '');
 }
 
-export function normalizeDashboard(raw = {}) {
+export function normalizeDashboard(raw = {}, {combineCPU = true} = {}) {
   const width = Number.isInteger(raw.width) && raw.width >= 300 && raw.width <= 720 ? raw.width : 360;
-  const metrics = compactMetrics(Array.isArray(raw.metrics) ? raw.metrics.map((metric, index) => ({
+  const metrics = Array.isArray(raw.metrics) ? raw.metrics.map((metric, index) => ({
     id: text(metric?.id) || `metric:${index}`,
     icon: icon(metric?.icon),
     value: text(metric?.value),
     tone: tone(metric?.tone),
-  })) : []);
+  })) : [];
   const activities = Array.isArray(raw.activities) ? raw.activities.map((activity, index) => {
     const id = text(activity?.id) || `activity:${index}`;
     const download = id === 'downloads';
@@ -170,7 +170,7 @@ export function normalizeDashboard(raw = {}) {
     dataStatus: text(raw.data_status),
     uptime: text(raw.uptime),
     nasPower: text(raw.nas_power),
-    metrics,
+    metrics: combineCPU ? compactMetrics(metrics) : metrics,
     activities: activities.some(activity => activity.id === 'weather' && activity.forecastDays?.length)
       ? activities.filter(activity => !activity.id.startsWith('weather:forecast:')) : activities,
   };
