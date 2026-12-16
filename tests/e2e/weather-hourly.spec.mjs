@@ -130,7 +130,7 @@ for (const theme of ['free','tiles']) test(`${theme} static light follows solar 
   const panel = page.locator('.glass-panel[data-ready=true]');
   await expect(panel).toBeVisible();
   await page.evaluate(async data => {
-    const {createThemeRenderer} = await import('/themes.js?v=5');
+    const {createThemeRenderer} = await import('/themes.js?v=6');
     window.testRenderer = createThemeRenderer(document.querySelector('.glass-panel'));
     window.example = data;
   }, {...fixture,activities:[{...fixture.activities[0],forecast_days:days,
@@ -159,7 +159,8 @@ for (const theme of ['free','tiles']) test(`${theme} static light follows solar 
     renderer.render(raw,theme);
     const current=document.querySelector('.current'),hours=document.querySelector('.slot');
     raw.nas_power='42W';
-    raw.metrics.find(m=>m.id==='cpu').value='61% · 40°';
+    raw.metrics.find(m=>m.id==='cpu').value='61%';
+    raw.metrics.find(m=>m.id==='cpu_temperature').value='40°';
     renderer.render(raw,theme);
     return current===document.querySelector('.current') && hours===document.querySelector('.slot');
   },theme);

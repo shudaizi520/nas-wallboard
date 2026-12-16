@@ -4,7 +4,7 @@ import {
   setWeatherReminders,
   stopWeatherReminders,
   METRIC_LABELS,
-} from './view.js?v=30';
+} from './view.js?v=31';
 
 const esc = (value) =>
   String(value ?? '').replace(
@@ -119,12 +119,53 @@ function weatherBlock(w, isB) {
   return `<div class="current tile">${weatherSymbol(w, true)}${current}<div data-reminder></div></div>${hoursBlock(w.forecastHours, isB)}`;
 }
 
+function processorDial(load, tone, bind) {
+  const valid = /^\d+(?:\.\d+)?%$/.test(load) && parseFloat(load) <= 100 && tone !== 'bad';
+  // Leave the lower fifth of the circle open for the CPU label.
+  const arc = valid ? parseFloat(load) : 0;
+  return `<div class="processor-dial"${valid ? '' : ' data-tone="bad"'}>
+    <svg viewBox="0 0 88 88" fill="none" aria-hidden="true">
+      <g transform="rotate(126 44 44)">
+        <circle cx="44" cy="44" r="40" pathLength="125" stroke="#c7defb42" stroke-width="4" stroke-dasharray="100 125"/>
+        <circle cx="44" cy="44" r="40" pathLength="125" stroke="url(#load-spectrum)" stroke-width="4" ${bind(arc + ' 125')}/>
+        <circle cx="44" cy="44" r="34" pathLength="125" stroke="#cde7ff99" stroke-width="3" stroke-dasharray=".45 2.05" clip-path="url(#dial-scale)"/>
+      </g>
+    </svg>
+    <strong ${bind(load)}></strong><small>CPU</small>
+  </div>`;
+}
+
+function hardwareBlock(cpu, temperature, disk, bind) {
+  function reading(icon, label, value, tone) {
+    return `<div class="thermal"><small>${glyph(icon)}${label}</small><strong data-tone="${tone}" ${bind(value)}></strong></div>`;
+  }
+  const [load, heat] = cpu?.value.split(/\s*·\s*/) ?? [];
+  const temp = temperature?.value ?? heat;
+  const parts = [
+    cpu && processorDial(load, cpu.tone, bind),
+    temp && reading('cpu', '处理器', temp, temperature?.tone ?? cpu.tone),
+    disk && reading('disk', '机械硬盘', disk.value, disk.tone),
+  ].filter(Boolean);
+  return parts.length ? `<div class="nasgrid">${parts.join('')}</div>` : '';
+}
+
+function fanBlock(fan, bind) {
+  if (!fan) return '';
+  const percent = /^(\d{1,3})%(?:$|\s*·)/.exec(fan.value);
+  const scale = percent && Number(percent[1]) <= 100 && fan.tone !== 'bad'
+    ? `<progress aria-hidden="true" max="100" ${bind(percent[1])}></progress>` : '';
+  return `<div class="extra fan-row" data-tone="${fan.tone}">
+    <span>${glyph('fan')}${esc(fan.title || '风扇')}</span>${scale}<span ${bind(fan.value)}></span>
+  </div>`;
+}
+
 function systemBlock(data, isB, bind) {
   function row(item, label, value) {
     return `<div class="extra" data-tone="${item.valueTone || item.tone}"><span>${glyph(item.icon)} ${esc(label)}</span><span ${bind(value)}></span></div>`;
   }
   const find = (id) => data.metrics.find((m) => m.id === id);
   const cpu = find('cpu'),
+    temperature = find('cpu_temperature'),
     disk = find('disk_temperature'),
     net = find('network');
   const fan = data.activities.find((a) => a.id === 'fan');
@@ -136,31 +177,12 @@ function systemBlock(data, isB, bind) {
       : '';
   const title = `<div class="syshead"><span class="name" data-tone="${data.connectionTone}">NAS</span><small ${bind(data.uptime)}></small>${data.nasPower ? `<span class="power" ${bind(data.nasPower)}>${glyph('power')}</span>` : ''}</div>`;
   const more = data.metrics
-    .filter((m) => !['cpu', 'disk_temperature', 'network'].includes(m.id))
+    .filter((m) => !['cpu', 'disk_temperature', 'network'].includes(m.id) && !(isB && m === temperature))
     .map((m) => row(m, METRIC_LABELS.get(m.id) || m.id, m.value))
     .join('');
-  let inside = '';
-  if (isB) {
-    const cols = [cpu, disk, fan].filter(Boolean);
-    inside = cols.length
-      ? `<div class="nasgrid" data-vars="--n:${cols.length}">` +
-        cols
-          .map(
-            (m) =>
-              `<div><small>${esc(METRIC_LABELS.get(m.id) || m.title || '风扇')}</small><strong data-tone="${m.tone}" ${bind(m.value)}></strong></div>`,
-          )
-          .join('') +
-        '</div>'
-      : '';
-  } else if (disk || fan) {
-    inside =
-      '<div class="chips">' +
-      (disk
-        ? `<span class="metric" data-tone="${disk.tone}" ${bind('机械硬盘　' + disk.value)}>${glyph('disk')}</span>`
-        : '') +
-      (fan ? `<span class="fan" data-tone="${fan.tone}" ${bind(fan.value)}>${glyph('fan')}</span>` : '') +
-      '</div>';
-  }
+  const inside = isB
+    ? hardwareBlock(cpu, temperature, disk, bind)
+    : disk ? `<div class="chips"><span class="metric" data-tone="${disk.tone}" ${bind('机械硬盘　' + disk.value)}>${glyph('disk')}</span></div>` : '';
   const extra = data.activities
     .filter((a) => a.id !== 'weather' && a.id !== 'fan')
     .map((a) => {
@@ -174,7 +196,7 @@ function systemBlock(data, isB, bind) {
       );
     })
     .join('');
-  return `<div class="nas tile">${title}${inside}${flow}${more}${extra}</div>`;
+  return `<div class="nas tile">${title}${inside}${flow}${more}${extra}${fanBlock(fan, bind)}</div>`;
 }
 function cpuBlock(cpu, isB, bind) {
   if (isB || !cpu) return '';
@@ -229,7 +251,7 @@ export function createThemeRenderer(panel) {
       panel.classList.add('themed');
       content.hidden = false;
     }
-    const data = normalizeDashboard(raw);
+    const data = normalizeDashboard(raw, {combineCPU: !isB});
     const weather = data.activities.find((a) => a.id === 'weather');
     const width = data.width + 'px';
     const widthChanged = panel.style.getPropertyValue('--panel-width') !== width;
