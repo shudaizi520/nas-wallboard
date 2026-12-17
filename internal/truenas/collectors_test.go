@@ -72,6 +72,7 @@ func TestCollectSystemUsesSanitizedFieldsAndFallbacks(t *testing.T) {
 }
 
 func TestCollectRealtimeAveragesLoadAndRatesButUsesLatestMemoryAndHeat(t *testing.T) {
+	t.Setenv("WALLBOARD_CPU_TEMPERATURE_SOURCE", "")
 	caller := &fixtureCaller{responses: map[string][]json.RawMessage{
 		"reporting.netdata_graphs":   {fixture(t, "reporting_graphs")},
 		"system.info":                {fixture(t, "system")},
@@ -91,7 +92,7 @@ func TestCollectRealtimeAveragesLoadAndRatesButUsesLatestMemoryAndHeat(t *testin
 		t.Fatalf("rates = %v/%v, want 750000/375000", got.NetworkRxBps, got.NetworkTxBps)
 	}
 	encoded, _ := json.Marshal(got)
-	if !strings.Contains(string(encoded), `"cpu_temperature_celsius":47`) {
+	if got.CPUTemperatureSource != "netdata" || !strings.Contains(string(encoded), `"cpu_temperature_celsius":47`) {
 		t.Fatalf("CPU temperature should use the hottest core instead of TrueNAS's broken aggregate: %s", encoded)
 	}
 	if !reflect.DeepEqual(caller.calls, []string{"reporting.netdata_graphs", "system.info", "reporting.netdata_get_data"}) {

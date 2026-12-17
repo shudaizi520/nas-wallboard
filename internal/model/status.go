@@ -48,6 +48,7 @@ type SystemStatus struct {
 type RealtimeStatus struct {
 	CPUPercent            float64                  `json:"cpu_percent"`
 	CPUTemperatureCelsius float64                  `json:"cpu_temperature_celsius"`
+	CPUTemperatureSource  string                   `json:"cpu_temperature_source,omitempty"`
 	MemoryUsedBytes       uint64                   `json:"memory_used_bytes"`
 	MemoryTotalBytes      uint64                   `json:"memory_total_bytes"`
 	NetworkRxBps          float64                  `json:"network_rx_bps"`

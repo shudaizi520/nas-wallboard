@@ -68,6 +68,19 @@ http://你的-NAS-地址:18082/setup
 
 集成配置中的密钥字段保存后只显示“已配置”，不会从 API 读回。更改非密钥字段无需重新输入旧密钥。
 
+<a id="cpu-package"></a>
+### CPU 封装温度（可选）
+
+仅当看板服务运行在被监控的 Intel NAS 上时，在 TrueNAS 的应用 YAML 中给 `services.wallboard.environment` 添加下面这一项，保留其余设置。
+
+```yaml
+WALLBOARD_CPU_TEMPERATURE_SOURCE: package
+```
+
+看板通过容器现有的 `/sys/class/hwmon` 只读查找 `coretemp` 的封装传感器，无需提高权限。传感器缺失或不可读时只影响温度一项，恢复后下一轮重新读取。可在 `/api/status` 的 `realtime.data` 查看 `cpu_temperature_source` 和 `cpu_temperature_celsius`，读数为 0 表示不可用。
+
+如需改为监控另一台 NAS，请删除该环境变量并重新部署，恢复默认的 `netdata` 来源。
+
 ## 6. Windows 桌面
 
 在管理页点击“安装桌面小组件”。服务器会实时生成 ZIP，并写入当前访问 NAS 的地址：

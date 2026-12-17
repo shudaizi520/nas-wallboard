@@ -28,7 +28,9 @@
 
 桌面和网页在可见时每 5 秒读取一次看板缓存，隐藏时每 60 秒读取一次。两种主题在读数变化时只更新对应文字和图表。增加桌面刷新次数不会让 TrueNAS、Home Assistant 或天气接口加快采集。
 
-CPU 使用率每 5 秒更新，取 TrueNAS Netdata 总 `cpu` 最近 10 秒的有效样本均值。CPU 温度仍取最新有效的最高核心温度。空采样标记不可用。TrueNAS 决定 CPU 计算口径，已核对的 25.10.7 实现会把 `/proc/stat` 的 guest 时间再次计入总时间。运行虚拟机时，结果可能比排除重复 guest 的 Linux 常规算法偏高。
+CPU 使用率每 5 秒更新，取 TrueNAS Netdata 总 `cpu` 最近 10 秒的有效样本均值。空采样标记不可用。TrueNAS 决定 CPU 计算口径，已核对的 25.10.7 实现会把 `/proc/stat` 的 guest 时间再次计入总时间。运行虚拟机时，结果可能比排除重复 guest 的 Linux 常规算法偏高。
+
+CPU 温度默认使用 TrueNAS Netdata 提供的最高有效核心温度。看板服务与被监控的 Intel NAS 在同一台机器上时，可以[启用 CPU 封装温度](docs/truenas-install.md#cpu-package)。每 5 秒读取一次本机 `coretemp` 的 `Package id` 传感器，多颗处理器取可读封装中的最高值。封装读数不可用时显示「—」，不会混入核心温度或 Netdata 汇总值。
 
 实时网速按网卡分别计算最近 5 秒的收发均值，仅使用同一时刻两个方向都有数据的样本。可以在管理页固定物理接口，避免桥接和物理接口之间切换。指定接口不可用时显示「—」。详见[网络接口说明](docs/network-interface.md)。
 
