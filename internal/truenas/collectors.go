@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
+	"os"
 	"slices"
 	"sort"
 	"strconv"
@@ -19,9 +21,10 @@ import (
 )
 
 type Collectors struct {
-	caller   Caller
-	selected []config.AppConfig
-	now      func() time.Time
+	caller         Caller
+	selected       []config.AppConfig
+	now            func() time.Time
+	packageSensors fs.FS
 
 	metadataMu   sync.Mutex
 	graphsLoaded bool
@@ -57,11 +60,17 @@ func NewCollectors(caller Caller, selected []config.AppConfig) *Collectors {
 		}
 		return apps[i].Sort < apps[j].Sort
 	})
+	// An off-box wallboard must not silently report its own CPU temperature.
+	var sensors fs.FS
+	if os.Getenv("WALLBOARD_CPU_TEMPERATURE_SOURCE") == "package" {
+		sensors = os.DirFS("/sys/class/hwmon")
+	}
 	return &Collectors{
-		caller:       caller,
-		selected:     apps,
-		now:          time.Now,
-		sourceReadAt: make(map[string]time.Time),
+		caller:         caller,
+		packageSensors: sensors,
+		selected:       apps,
+		now:            time.Now,
+		sourceReadAt:   make(map[string]time.Time),
 	}
 }
 
@@ -215,8 +224,10 @@ func (c *Collectors) CollectRealtime(ctx context.Context) (model.RealtimeStatus,
 
 	graphs := []any{
 		map[string]any{"name": "cpu"},
-		map[string]any{"name": "cputemp"},
 		map[string]any{"name": "memory"},
+	}
+	if c.packageSensors == nil {
+		graphs = append(graphs, map[string]any{"name": "cputemp"})
 	}
 	for _, identifier := range interfaces {
 		graphs = append(graphs, map[string]any{"name": "interface", "identifier": identifier})
@@ -260,8 +271,8 @@ func (c *Collectors) CollectRealtime(ctx context.Context) (model.RealtimeStatus,
 				cpuFound = true
 			}
 		case "cputemp":
-			if value, found := latestCPUTemperature(graph); found && value > 0 {
-				cpuTemperature = value
+			if c.packageSensors == nil {
+				cpuTemperature, _ = latestCPUTemperature(graph)
 			}
 		case "memory":
 			if value, found := latestMetric(graph, "available"); found && value >= 0 {
@@ -292,6 +303,11 @@ func (c *Collectors) CollectRealtime(ctx context.Context) (model.RealtimeStatus,
 	if !cpuFound || !networkFound || !availableFound || memoryTotal == 0 {
 		return model.RealtimeStatus{}, errors.New("collect realtime information: required CPU, network or memory sample unavailable")
 	}
+	temperatureSource := "netdata"
+	if c.packageSensors != nil {
+		temperatureSource = "package"
+		cpuTemperature = packageTemperature(c.packageSensors)
+	}
 	used := uint64(0)
 	if availableFound && memoryTotal >= available {
 		used = memoryTotal - available
@@ -305,6 +321,7 @@ func (c *Collectors) CollectRealtime(ctx context.Context) (model.RealtimeStatus,
 	return model.RealtimeStatus{
 		CPUPercent:            cpu,
 		CPUTemperatureCelsius: cpuTemperature,
+		CPUTemperatureSource:  temperatureSource,
 		MemoryUsedBytes:       used,
 		MemoryTotalBytes:      memoryTotal,
 		NetworkRxBps:          kilobitsToBytes(rxRate),
