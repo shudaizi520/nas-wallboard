@@ -24,6 +24,7 @@ internal sealed partial class DesktopForm : Form
     private bool showingFallback;
     private bool initialPlacementComplete;
     private Size? lastCssSize;
+    private bool dpiResizeQueued;
     private Uri? currentDashboardUri;
     private ulong? navigationId;
     private bool closing;
@@ -55,7 +56,9 @@ internal sealed partial class DesktopForm : Form
         {
             if (!dragSession.Active) PersistPosition();
         };
-        DpiChanged += (_, _) => ReapplyCssSize();
+        // The widget can be a child of the desktop host or a top-level fallback.
+        DpiChanged += (_, _) => QueueDpiResize();
+        DpiChangedAfterParent += (_, _) => QueueDpiResize();
         FormClosing += OnClosing;
         SystemEvents.SessionSwitch += SessionChanged;
         SystemEvents.PowerModeChanged += PowerChanged;
@@ -531,6 +534,19 @@ internal sealed partial class DesktopForm : Form
             Bounds = new Rectangle(resized.X, resized.Y, resized.Width, resized.Height);
         if (actualDashboardSize) initialPlacementComplete = true;
         PersistPosition();
+    }
+
+    private void QueueDpiResize()
+    {
+        if (closing || !IsHandleCreated || dpiResizeQueued) return;
+        // Let WinForms finish applying the new monitor's suggested bounds first.
+        // Always start from CSS dimensions so rounding never accumulates.
+        dpiResizeQueued = true;
+        BeginInvoke(() =>
+        {
+            dpiResizeQueued = false;
+            if (!closing && IsHandleCreated) ReapplyCssSize();
+        });
     }
 
     private void ReapplyCssSize()
