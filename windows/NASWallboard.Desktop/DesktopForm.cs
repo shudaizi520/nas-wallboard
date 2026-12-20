@@ -60,6 +60,7 @@ internal sealed partial class DesktopForm : Form
         SystemEvents.SessionSwitch += SessionChanged;
         SystemEvents.PowerModeChanged += PowerChanged;
         SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
+        StartWallpaper();
         StartupLog.Write("desktop form constructor completed");
     }
 
@@ -163,7 +164,7 @@ internal sealed partial class DesktopForm : Form
     {
         if (closing || showingFallback || !ReferenceEquals(sender, browser.CoreWebView2) || e.NavigationId != navigationId) return;
         ApplyRecoveryAction(recovery.NavigationCompleted(recovery.Attempt, e.IsSuccess, DateTimeOffset.UtcNow));
-        if (e.IsSuccess) { UpdateMovableMode(); SendPowerState(); }
+        if (e.IsSuccess) { sentColors = null; UpdateMovableMode(); SendPowerState(); ScheduleWallpaper(); }
     }
 
     private void WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -183,6 +184,7 @@ internal sealed partial class DesktopForm : Form
             case ResizeCommand resize:
                 recovery.RenderReported(recovery.Attempt, resize.Ready);
                 ResizeAndClamp(resize.Width, resize.Height, actualDashboardSize: resize.Ready && !showingFallback);
+                if (resize.Ready) ScheduleWallpaper();
                 break;
             case RenderFailedCommand:
                 ApplyRecoveryAction(recovery.Fail(recovery.Attempt, DateTimeOffset.UtcNow, false));
@@ -465,6 +467,7 @@ internal sealed partial class DesktopForm : Form
         ClampToVisibleArea();
         recoveryLayout.TrackDrag(CurrentBounds());
         if (!dragSession.Stop()) return;
+        ScheduleWallpaper();
         PersistPosition();
     }
 
@@ -548,6 +551,7 @@ internal sealed partial class DesktopForm : Form
             BeginInvoke(() => DisplaySettingsChanged(sender, e));
             return;
         }
+        ScheduleWallpaper(true);
         if (lastCssSize.HasValue || recoveryLayout.Active) ReapplyCssSize();
         else ClampToVisibleArea();
     }
@@ -618,6 +622,8 @@ internal sealed partial class DesktopForm : Form
         SystemEvents.SessionSwitch -= SessionChanged;
         SystemEvents.PowerModeChanged -= PowerChanged;
         SystemEvents.DisplaySettingsChanged -= DisplaySettingsChanged;
+        SystemEvents.UserPreferenceChanged -= WallpaperChanged;
+        glassTimer.Dispose();
         tray?.Dispose();
         DetachBrowserEvents(browser);
         browser.Dispose();

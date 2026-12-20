@@ -18,7 +18,19 @@ type Metric struct {
 	Tone  string `json:"tone"`
 }
 
+type Playback struct {
+	Kind     string `json:"kind"`
+	Title    string `json:"title"`
+	Creator  string `json:"creator,omitempty"`
+	Cover    string `json:"cover,omitempty"`
+	Paused   bool   `json:"paused"`
+	Device   string `json:"device,omitempty"`
+	Position int64  `json:"position"`
+	Duration int64  `json:"duration"`
+}
+
 type Activity struct {
+	Playback         *Playback            `json:"playback,omitempty"`
 	LightPhase       string               `json:"light_phase,omitempty"`
 	ID               string               `json:"id"`
 	Icon             string               `json:"icon"`

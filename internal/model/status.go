@@ -46,6 +46,7 @@ type SystemStatus struct {
 }
 
 type RealtimeStatus struct {
+	TemperatureTone       string                   `json:"-"`
 	CPUPercent            float64                  `json:"cpu_percent"`
 	CPUTemperatureCelsius float64                  `json:"cpu_temperature_celsius"`
 	CPUTemperatureSource  string                   `json:"cpu_temperature_source,omitempty"`
@@ -77,12 +78,13 @@ type PoolStatus struct {
 }
 
 type DiskStatus struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Temperature float64 `json:"temperature_celsius"`
-	Model       string  `json:"-"`
-	Serial      string  `json:"-"`
-	SizeBytes   uint64  `json:"-"`
+	TemperatureTone string  `json:"-"`
+	ID              string  `json:"id"`
+	Name            string  `json:"name"`
+	Temperature     float64 `json:"temperature_celsius"`
+	Model           string  `json:"-"`
+	Serial          string  `json:"-"`
+	SizeBytes       uint64  `json:"-"`
 }
 
 type AppStatus struct {
@@ -196,6 +198,7 @@ func cloneForecastNumber(value *float64) *float64 {
 }
 
 type RainPoint struct {
+	Kind   string    `json:"-"`
 	At     time.Time `json:"at"`
 	Amount float64   `json:"amount"`
 }
@@ -268,6 +271,13 @@ type MediaStatus struct {
 }
 
 type MediaSession struct {
+	Kind           string `json:"-"`
+	MediaTitle     string `json:"-"`
+	Creator        string `json:"-"`
+	DurationMillis int64  `json:"-"`
+	CoverID        string `json:"-"`
+	CoverJPEG      string `json:"-"`
+	Playing        bool   `json:"-"`
 	Title          string `json:"title"`
 	Device         string `json:"device,omitempty"`
 	User           string `json:"user,omitempty"`

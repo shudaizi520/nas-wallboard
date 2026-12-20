@@ -385,3 +385,27 @@ func TestExternalSourceFailuresDoNotLeakThroughEitherAPI(t *testing.T) {
 		}
 	}
 }
+
+func TestVisiblePlexCoverOnly(t *testing.T) {
+	store := apiTestStore()
+	id := strings.Repeat("a", 64)
+	store.SetPlex(model.MediaStatus{Sessions: []model.MediaSession{{Title: "Title", Kind: "music", CoverID: id, CoverJPEG: "thumbnail bytes", DurationMillis: 5000, ProgressMillis: 2300, Paused: true}}}, nil)
+	builder, err := dashboard.New(config.DashboardConfig{Width: 300, Activities: []config.ActivityConfig{{Type: config.ActivityTypePlex}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := New(Dependencies{RuntimeStore: store, Assets: apiTestAssets(), Version: "version", Builder: builder})
+	url := "/api/plex/cover/" + id
+	resp := request(t, handler, http.MethodGet, url)
+	if resp.Code != 200 || resp.Body.String() != "thumbnail bytes" || resp.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatal(resp.Code)
+	}
+	data := request(t, handler, http.MethodGet, "/api/dashboard").Body.String()
+	if strings.Contains(data, "thumbnail bytes") || !strings.Contains(data, `"position":2300`) {
+		t.Fatal("invalid metadata")
+	}
+	store.SetPlex(model.MediaStatus{}, nil)
+	if request(t, handler, http.MethodGet, url).Code != 404 {
+		t.Fatal("inactive artwork")
+	}
+}

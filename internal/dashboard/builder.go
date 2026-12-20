@@ -153,17 +153,17 @@ func (b *Builder) Build(snapshot model.Snapshot, now time.Time) View {
 				view.Activities = append(view.Activities, activity)
 			}
 		case config.ActivityTypePlex:
-			view.Activities = append(view.Activities, limitedActivities(mediaActivities(snapshot.Plex, "plex", "Plex"), configured.Limit)...)
+			view.Activities = append(view.Activities, limitedActivities(mediaActivities(snapshot.Plex, "plex", "Plex", effectiveNow(snapshot, now)), configured.Limit)...)
 		case config.ActivityTypeJellyfin:
-			view.Activities = append(view.Activities, limitedActivities(mediaActivities(snapshot.Jellyfin, "jellyfin", "Jellyfin"), configured.Limit)...)
+			view.Activities = append(view.Activities, limitedActivities(mediaActivities(snapshot.Jellyfin, "jellyfin", "Jellyfin", effectiveNow(snapshot, now)), configured.Limit)...)
 		case config.ActivityTypeUptimeKuma:
 			if activity, ok := monitorActivity(snapshot.Monitors); ok {
 				view.Activities = append(view.Activities, activity)
 			}
 		case config.ActivityTypeWeather:
+			at := effectiveNow(snapshot, now)
 			rows := weatherActivities(snapshot.Weather)
 			if len(rows) > 0 {
-				at := effectiveNow(snapshot, now)
 				if rows[0].Value != "不可用" {
 					rows[0].LightPhase = weatherLightAt(snapshot.Weather.Data.ConditionCode, snapshot.Weather.Data, at)
 					rows[0].Icon = lightIcon(rows[0].Icon, rows[0].LightPhase)
@@ -243,7 +243,7 @@ func monitorActivity(module model.Module[model.MonitorStatus]) (Activity, bool) 
 	}, true
 }
 
-func mediaActivities(module model.Module[model.MediaStatus], id, title string) []Activity {
+func mediaActivities(module model.Module[model.MediaStatus], id, title string, now time.Time) []Activity {
 	if module.Stale || module.Error != "" {
 		return []Activity{{ID: id + "-unavailable", Icon: "play", Tone: "bad", Title: title, Value: "不可用"}}
 	}
@@ -264,8 +264,19 @@ func mediaActivities(module model.Module[model.MediaStatus], id, title string) [
 		if device := strings.TrimSpace(session.Device); device != "" {
 			details = append(details, device)
 		}
+		var playback *Playback
+		if id == "plex" && (session.Kind == "music" || session.Kind == "video") {
+			pos := max(int64(0), session.ProgressMillis)
+			duration := max(int64(0), session.DurationMillis)
+			// Do not extrapolate beyond one active poll, during buffering, or on pause.
+			if age := now.Sub(module.UpdatedAt); session.Playing && !session.Paused && !module.UpdatedAt.IsZero() && age > 0 && pos < duration {
+				pos += min(duration-pos, min(age, 15*time.Second).Milliseconds())
+			}
+			playback = &Playback{Kind: session.Kind, Title: firstNonEmpty(session.MediaTitle, session.Title), Creator: session.Creator, Device: session.Device, Paused: session.Paused, Cover: session.CoverID, Position: min(pos, duration), Duration: duration}
+		}
 		activities = append(activities, Activity{
-			ID: activityID, Icon: "play", Tone: "active", Title: title,
+			Playback: playback,
+			ID:       activityID, Icon: "play", Tone: "active", Title: title,
 			Value: firstNonEmpty(strings.TrimSpace(session.Title), "媒体"), Detail: strings.Join(details, " · "),
 		})
 	}
@@ -324,7 +335,7 @@ func cpuTemperatureMetric(module model.Module[model.RealtimeStatus]) Metric {
 		return metric
 	}
 	metric.Value = compactNumber(temperature) + "°"
-	metric.Tone = "neutral"
+	metric.Tone = firstNonEmpty(module.Data.TemperatureTone, "neutral")
 	return metric
 }
 
@@ -525,15 +536,10 @@ func diskMetric(module model.Module[[]model.DiskStatus], health model.Module[[]m
 		return metric
 	}
 	metric.Value = compactNumber(selected.Temperature) + "°"
-	metric.Tone = "neutral"
-	if state, matched := selectedDiskHealth(health, selected); matched {
-		switch state {
-		case "healthy":
-			metric.Tone = "neutral"
-		case "failed":
-			metric.Value += " · SMART"
-			metric.Tone = "bad"
-		}
+	metric.Tone = firstNonEmpty(selected.TemperatureTone, "neutral")
+	if state, matched := selectedDiskHealth(health, selected); matched && state == "failed" {
+		metric.Value += " · SMART"
+		metric.Tone = "bad"
 	}
 	return metric
 }

@@ -1,3 +1,4 @@
+import {desktopGlass} from './glass.js?v=5';
 import {normalizeReleaseVersion} from './versions.js';
 
 const MIN_WIDTH = 200;
@@ -18,6 +19,7 @@ export function startDesktopMode({window, document, ResizeObserver}) {
   document.documentElement.classList.add('desktop-mode');
   const panel = document.querySelector('.glass-panel');
   if (!panel) return () => {};
+  const glass = desktopGlass(panel);
   const overflowNotice = document.querySelector('.desktop-overflow-notice');
   // Older Windows clients reject taller resize messages.
   const requestedLimit = Number(params.get('desktop_max_height'));
@@ -65,9 +67,10 @@ export function startDesktopMode({window, document, ResizeObserver}) {
   // ResizeObserver handles later layout changes without forcing layout on every poll.
   const rendered = (event) => {
     if (reportedSize?.ready && event?.detail?.readingsOnly) reportVersion();
-    else reportSize();
+    else { reportSize(); glass.sync(); }
   };
   const hostMessage = (event) => {
+    if (event.data?.type === "wallpaper") { glass.receive(event.data.colors, event.data.detail); return; }
     if (event.data?.type !== 'movable') return;
     document.documentElement.classList.toggle('desktop-movable', event.data.enabled === true);
   };

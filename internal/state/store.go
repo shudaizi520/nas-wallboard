@@ -31,6 +31,8 @@ type StaleAfter struct {
 }
 
 type Store struct {
+	cpuHeat    heatHistory
+	diskHeat   map[string]heatHistory
 	mu         sync.RWMutex
 	version    string
 	staleAfter StaleAfter
@@ -72,6 +74,8 @@ func (s *Store) Connected(connected bool) {
 func (s *Store) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.cpuHeat = heatHistory{}
+	s.diskHeat = nil
 	s.connected = false
 	s.system = model.Module[model.SystemStatus]{}
 	s.realtime = model.Module[model.RealtimeStatus]{}
@@ -112,7 +116,14 @@ func (s *Store) SetRealtime(value model.RealtimeStatus, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	value.NetworkInterfaces = append([]model.NetworkInterfaceStatus(nil), value.NetworkInterfaces...)
-	setModule(&s.realtime, value, err, s.now())
+	now := s.now()
+	if err != nil || value.CPUTemperatureSource != s.realtime.Data.CPUTemperatureSource {
+		s.cpuHeat = heatHistory{}
+	}
+	if err == nil {
+		value.TemperatureTone = s.cpuHeat.sample(now, s.staleAfter.Realtime, value.CPUTemperatureCelsius, 75, 85)
+	}
+	setModule(&s.realtime, value, err, now)
 }
 
 func (s *Store) SetPools(value []model.PoolStatus, err error) {
@@ -127,10 +138,19 @@ func (s *Store) SetPools(value []model.PoolStatus, err error) {
 func (s *Store) SetDisks(value []model.DiskStatus, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := s.now()
+	next := make(map[string]heatHistory, len(value))
 	if err == nil {
 		value = append([]model.DiskStatus(nil), value...)
+		for i, disk := range value {
+			key := disk.ID + "\x00" + disk.Name + "\x00" + disk.Serial
+			h := s.diskHeat[key]
+			value[i].TemperatureTone = h.sample(now, s.staleAfter.Disks, disk.Temperature, 45, 50)
+			next[key] = h
+		}
 	}
-	setModule(&s.disks, value, err, s.now())
+	s.diskHeat = next
+	setModule(&s.disks, value, err, now)
 }
 
 func (s *Store) SetApps(value []model.AppStatus, err error) {
@@ -339,6 +359,9 @@ func (s *Store) Snapshot() model.Snapshot {
 		if source := components.Hourly; source != nil {
 			source.Stale = source.Stale || source.UpdatedAt.IsZero() || !now.Before(source.ExpiresAt)
 			unavailable = unavailable || source.Stale || source.Error != ""
+		}
+		if hint := weather.RainCountdown(snapshot.Weather.Data, now); hint != "" {
+			snapshot.Weather.Data.RainSummary = hint
 		}
 		snapshot.Weather.Partial = unavailable && !snapshot.Weather.UpdatedAt.IsZero()
 	}

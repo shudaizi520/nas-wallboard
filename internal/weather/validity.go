@@ -79,7 +79,7 @@ func parseRainPoints(raw []minutelyPrecipitation, now time.Time) ([]model.RainPo
 		if index > 0 && at.Sub(points[index-1].At) != 5*time.Minute {
 			return nil, errors.New("rain forecast sample sequence unavailable")
 		}
-		points = append(points, model.RainPoint{At: at, Amount: amount})
+		points = append(points, model.RainPoint{At: at, Amount: amount, Kind: strings.ToLower(strings.TrimSpace(point.Type))})
 	}
 	if points[0].At.After(now.Add(5*time.Minute)) || !points[len(points)-1].At.Add(5*time.Minute).After(now) {
 		return nil, errors.New("rain forecast does not cover the present")
@@ -97,15 +97,7 @@ func rainSummaryAt(points []model.RainPoint, now time.Time) string {
 		return ""
 	}
 	for start := 0; start+minRainSamples <= len(points); start++ {
-		total, stable := 0.0, true
-		for _, point := range points[start : start+minRainSamples] {
-			if point.Amount <= 0 {
-				stable = false
-				break
-			}
-			total += point.Amount
-		}
-		if !stable || total < minRainTotalMillimeters {
+		if !stableRain(points[start:]) {
 			continue
 		}
 		minutes := int(math.Ceil(points[start].At.Sub(now).Minutes()))
@@ -195,4 +187,84 @@ func ProjectAt(value model.WeatherStatus, now time.Time) model.WeatherStatus {
 		}
 	}
 	return value
+}
+
+// A short shower or an isolated noisy point is not enough for a countdown.
+func stableRain(points []model.RainPoint) bool {
+	if len(points) < minRainSamples {
+		return false
+	}
+	var total float64
+	for _, point := range points[:minRainSamples] {
+		if point.Amount <= 0 {
+			return false
+		}
+		total += point.Amount
+	}
+	return total >= minRainTotalMillimeters
+}
+
+// RainCountdown projects the time of the next supported transition. Do not
+// extrapolate a stop beyond the forecast, or infer rain from an hourly chance.
+func RainCountdown(w model.WeatherStatus, now time.Time) string {
+	if w.Components == nil {
+		return ""
+	}
+	r := w.Components.Rain
+	if r.Stale || r.Error != "" || r.UpdatedAt.IsZero() || !r.ExpiresAt.After(now) {
+		return ""
+	}
+	points := w.RainPoints
+	for len(points) > 0 && !points[0].At.Add(5*time.Minute).After(now) {
+		points = points[1:]
+	}
+	if len(points) == 0 || points[0].At.After(now.Add(5*time.Minute)) {
+		return ""
+	}
+	for i, p := range points {
+		if i > 0 && p.At.Sub(points[i-1].At) != 5*time.Minute {
+			return ""
+		}
+		if p.Amount > 0 && p.Kind != "rain" {
+			return ""
+		}
+	}
+	for i, p := range points {
+		if p.Amount <= 0 {
+			continue
+		}
+		if p.At.After(now) {
+			if !stableRain(points[i:]) {
+				return ""
+			}
+			return "预计" + strconv.Itoa(int(math.Ceil(p.At.Sub(now).Minutes()))) + "分钟后开始下雨"
+		}
+		// Currently wet. Require three dry samples before suggesting an end.
+		for j := i + 1; j+minRainSamples <= len(points); j++ {
+			if points[j].Amount != 0 {
+				continue
+			}
+			// A cached onset may now be in the past. Keep its evidence
+			// through the final wet sample instead of losing the last ten minutes.
+			wet := points[i:j]
+			for k := len(w.RainPoints) - len(points) + i - 1; k >= 0 && len(wet) < minRainSamples; k-- {
+				prev := w.RainPoints[k]
+				if prev.Kind != "rain" || prev.Amount <= 0 || wet[0].At.Sub(prev.At) != 5*time.Minute {
+					break
+				}
+				wet = w.RainPoints[k : len(w.RainPoints)-len(points)+j]
+			}
+			if !stableRain(wet) {
+				return ""
+			}
+			for _, dry := range points[j : j+minRainSamples] {
+				if dry.Amount != 0 {
+					return ""
+				}
+			}
+			return "预计" + strconv.Itoa(int(math.Ceil(points[j].At.Sub(now).Minutes()))) + "分钟后雨停"
+		}
+		return ""
+	}
+	return ""
 }

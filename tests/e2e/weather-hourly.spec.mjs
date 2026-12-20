@@ -87,12 +87,12 @@ for (const theme of ['free', 'tiles']) test(`desktop theme ${theme} fits at 300p
   await page.goto('http://wallboard.test/?desktop=1');
   const panel=page.locator('.glass-panel[data-ready=true]');
   await expect(panel.locator('.slot')).toHaveCount(6);
-  await expect(panel.locator('.day')).toHaveCount(6);
+  await expect(panel.locator('.day')).toHaveCount(theme==='free'?5:6);
   await expect(panel.locator('.slot .rain')).toHaveText(['65%','65%']);
   await expect(panel.locator('.slot .rain .probability-drop')).toHaveCount(2);
   await expect(panel.locator('.weather-reminder-fixed')).toHaveText('暴雨橙色预警');
   await expect(panel.locator('.health-strip')).toBeHidden();
-  await expect(panel.locator(theme==='tiles'?'.cpu .ring':'.trend')).toBeVisible();
+  await expect(panel.locator(theme==='tiles'?'.cpu .ring':'.forecast')).toBeVisible();
   const dot = await panel.locator('.syshead .name').evaluate(name => {
     const edge = name.closest('.glass-panel').getBoundingClientRect().left;
     const style = getComputedStyle(name, '::before');
@@ -101,6 +101,11 @@ for (const theme of ['free', 'tiles']) test(`desktop theme ${theme} fits at 300p
   expect(dot.shadow).not.toBe('none');
   expect(dot.inset).toBeGreaterThanOrEqual(12);
   if (theme === 'free') {
+    await expect(panel.locator('.trend')).toHaveCount(0);
+    await expect(panel.locator('.forecast .slot .temp')).toHaveCount(6);
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.evaluate(() => [...document.fonts].filter(f => f.status==='loaded').map(f => f.family).sort()))
+      .toEqual(['BoardInter','BoardSC']);
     const gaps = await panel.evaluate(el => {
       const edge = el.getBoundingClientRect().right;
       return ['.power', '.flow span:last-child', '.extra span:last-child', '.detail'].map(selector => {
@@ -131,7 +136,7 @@ for (const theme of ['free','tiles']) test(`${theme} static light follows solar 
   const panel = page.locator('.glass-panel[data-ready=true]');
   await expect(panel).toBeVisible();
   await page.evaluate(async data => {
-    const {createThemeRenderer} = await import('/themes.js?v=7');
+    const {createThemeRenderer} = await import('/themes.js?v=13');
     window.testRenderer = createThemeRenderer(document.querySelector('.glass-panel'));
     window.example = data;
   }, {...fixture,activities:[{...fixture.activities[0],forecast_days:days,
@@ -140,15 +145,17 @@ for (const theme of ['free','tiles']) test(`${theme} static light follows solar 
   for(const [icon,phase,art] of [
     ['sunny','dawn','lightDawn'],['sunny','day','lightDay'],['sunny','dusk','lightDusk'],
     ['moon','night','lightNight'],['cloudy','night','lightCloudyNight'],['cloudy','day','lightCloudy'],
-    ['rain','day','lightRain'],['rain','night','lightRainNight'],['storm','night','lightStorm'],
+    ['rain','day','wx-rain'],['rain','night','wx-rain'],['storm','night','wx-storm'],
     ['overcast','day','lightOvercast'],['overcast','night','lightOvercastNight'],
-    ['cloudy',null,'pearlCloud'],['snow','night','icon-weather-snow'],['heavy-rain','night','icon-weather-heavy-rain']
+    ['cloudy',null,'pearlCloud'],['snow','night','wx-snow'],['heavy-rain','night','wx-heavy-rain'],
+    ...['heavy-snow','sleet','hail','freezing-rain','fog','haze','dust','hot','cold'].map(id=>[id,'day','wx-'+id])
   ]) {
     await page.evaluate(([icon,phase,theme])=>{
       Object.assign(window.example.activities[0],{icon:'weather-'+icon,light_phase:phase});
       window.testRenderer.render(window.example,theme);
     },[icon,phase,theme]);
     await expect(panel.locator('.current .cloud use')).toHaveAttribute('href','#'+art);
+    expect(await panel.locator('.current .cloud').evaluate(el=>el.getBBox().width)).toBeGreaterThan(0);
     await expect(panel.locator('.slot .wx use').first()).toHaveAttribute('href','#lightMiniDay');
     await expect(panel.locator('.slot .wx use').last()).toHaveAttribute('href','#lightMiniNight');
     await expect(panel.locator('[data-warning-color="orange"]')).toHaveCSS('color','rgb(255, 179, 87)');
@@ -168,7 +175,16 @@ for (const theme of ['free','tiles']) test(`${theme} static light follows solar 
   expect(retained).toBe(true);
   await expect(panel.locator('.power')).toHaveText('42W');
   if(theme==='tiles') await expect(panel.locator('.cpu .ring span')).toHaveText('61%');
-  else await expect(panel.locator('.trend circle').first()).toHaveCSS('stroke','rgb(255, 218, 143)');
+  else {
+    await expect(panel.locator('.thermal small')).toHaveText(['处理器', '硬盘']);
+    const devices = panel.locator('.thermal .device use');
+    await expect(devices.first()).toHaveAttribute('href', '#device-cpu');
+    await expect(devices.last()).toHaveAttribute('href', '#device-disk');
+    expect(await devices.evaluateAll(els=>els.every(el=>el.getBBox().width > 0))).toBe(true);
+    await expect(panel.locator('.current .degree')).toHaveCSS('font-weight','350');
+    await expect(panel.locator('.current .degree')).toHaveCSS('font-size','60px');
+    await expect(panel.locator('.week .day').first()).toHaveCSS('min-height','28px');
+  }
   await page.evaluate(theme=>{ window.testRenderer.failed();window.testRenderer.render(window.example,theme); },theme);
   await expect(panel.locator('[data-warning-color="orange"]')).toBeVisible();
   await page.evaluate(theme=>window.testRenderer.render(window.example,theme==='tiles'?'free':'tiles'),theme);
@@ -191,17 +207,14 @@ for (const width of [300, 360]) test(`borderless forecasts keep each range with 
   await page.goto('http://wallboard.test/?desktop=1');
   const panel = page.locator('.glass-panel[data-ready=true]');
   await expect(panel.locator('.current .cloud use')).toHaveAttribute('href','#lightOvercastNight');
-  await expect(panel.locator('.day .wx use[href="#lightMiniOvercast"]')).toHaveCount(6);
+  await expect(panel.locator('.day .wx use[href="#lightMiniOvercast"]')).toHaveCount(5);
   const measure = () => panel.locator('.day').evaluateAll(nodes=>nodes.map(day=>{
     const box = selector => day.querySelector(selector).getBoundingClientRect();
-    return {top:day.getBoundingClientRect().top, label:box('small').left, gap:box('.temps span').left-box('.wx').right,
-      end:box('.temps strong').right, singleLine:box('.temps span').top===box('.temps strong').top};
+    return {top:day.getBoundingClientRect().top, gap:box('.temps span').left-box('.wx').right,
+      start:box('.temps i').left, width:box('.temps i').width, end:box('.temps strong').right,
+      singleLine:Math.abs(box('.temps span').top+box('.temps span').height/2-box('.temps strong').top-box('.temps strong').height/2)<1};
   }));
   const normal=await measure();
-  for(const d of normal) {
-    expect(d.gap).toBeGreaterThanOrEqual(4);
-    expect(d.gap).toBeLessThanOrEqual(7);
-  }
   weather.value='-20.5°F · 阴';
   daily[1].low='-20.5°F';
   daily[1].high='100.5°F';
@@ -212,10 +225,12 @@ for (const width of [300, 360]) test(`borderless forecasts keep each range with 
       expect(d.singleLine).toBe(true);
       expect(d.end).toBeLessThanOrEqual(width);
     }
-    expect(new Set(group.map(day => day.top)).size).toBe(3);
-    for (const i of [0,2,4]) {
-      expect(group[i+1].top).toBe(group[i].top);
-      expect(group[i+1].label-group[i].end).toBeGreaterThanOrEqual(20);
+    expect(new Set(group.map(day => day.top)).size).toBe(5);
+    for(const d of group) {
+      expect(d.gap).toBeGreaterThanOrEqual(48);
+      expect(d.width).toBeGreaterThan(0);
+      expect(d.start).toBe(group[0].start);
+      expect(d.width).toBe(group[0].width);
     }
   }
   expect(await panel.evaluate(el=>el.querySelector('.degree sup').getBoundingClientRect().right
@@ -241,13 +256,14 @@ for(const theme of ['free','tiles']) test('night rain and dry sky probability at
   await page.setViewportSize({width:320,height:930});
   await page.goto('http://wallboard.test/?desktop=1');
   const strip=page.locator('.week');
-  await expect(strip.locator('.day')).toHaveCount(6);
+  const count = theme==='free'?5:6;
+  await expect(strip.locator('.day')).toHaveCount(count);
   const badges=strip.locator('.day .rain');
-  await expect(badges).toHaveText(['夜33%','75%','90%','67%','43%']);
-  await expect(badges.locator('.probability-drop')).toHaveCount(5);
+  await expect(badges).toHaveText(['夜33%','75%','90%','67%','43%'].slice(0,count-1));
+  await expect(badges.locator('.probability-drop')).toHaveCount(count-1);
   await expect(badges.first()).toHaveAccessibleName('夜间降水概率33%');
   await expect(badges.nth(3)).toHaveAccessibleName('降水概率67%');
-  await expect(strip.locator('.day .wx use')).toHaveCount(6);
+  await expect(strip.locator('.day .wx use')).toHaveCount(count);
   expect(await strip.locator('.day').evaluateAll(nodes=>nodes.every(n=>n.scrollWidth<=n.clientWidth+1))).toBe(true);
   await page.evaluate(()=>document.documentElement.style.setProperty('background','#142339','important'));
   await strip.screenshot({path:testInfo.outputPath('week-'+theme+'.png')});
@@ -256,8 +272,16 @@ for(const theme of ['free','tiles']) test('night rain and dry sky probability at
   Object.assign(rows[1], {icon:'weather-storm',condition:'雷阵雨',rain:'45%',night_rain:'100%'});
   Object.assign(rows[2], {icon:'weather-snow',condition:'小雪',rain:'100%'});
   await page.reload();
-  await expect(badges).toHaveText(['夜100%','100%','90%','67%','43%']);
-  await expect(badges.locator('.probability-drop')).toHaveCount(5);
+  await expect(badges).toHaveText(['夜100%','100%','90%','67%','43%'].slice(0,count-1));
+  await expect(badges.locator('.probability-drop')).toHaveCount(count-2);
+  await expect(badges.nth(1).locator('.probability-flake')).toBeVisible();
+  await expect(badges.nth(1)).toHaveAccessibleName('降水概率100%');
+  if (theme === 'free') {
+    Object.assign(rows[2], {low:'-19°',high:'-11°'});
+    await page.reload();
+    await expect(strip.locator('.temps strong').nth(2)).toHaveText('-11°');
+    expect(await strip.locator('.day').evaluateAll(nodes=>nodes.every(n=>n.scrollWidth<=n.clientWidth+1))).toBe(true);
+  }
   expect((await strip.boundingBox()).height).toBe(height);
   expect(await badges.evaluateAll(nodes=>nodes.every(badge=>{
     const day=badge.closest('.day');
@@ -266,4 +290,24 @@ for(const theme of ['free','tiles']) test('night rain and dry sky probability at
     return box.right<=day.getBoundingClientRect().right+1 &&
       (box.top>=low.bottom || box.right<=low.left);
   }))).toBe(true);
+});
+
+test('desktop anchors wind to its warning, separates failures and spaces six rain or snow probabilities',async({page})=>{
+  const parts=[{text:'暴雨橙色预警',color:'orange'},{text:'\n'},{text:'大风黄色预警',color:'yellow'},{text:' · 降雨数据暂不可用 · 预警更新失败'}];
+  const detail=parts.map(p=>p.text).join('');
+  const weather={...fixture.activities[0],icon:'weather-storm',value:'23° · 雷阵雨',detail,detail_parts:parts,
+    weather_reminders:[{text:detail,pinned:true,detail_parts:parts}],forecast_days:days,
+    forecast_hours:hours.map((h,i)=>({...h,icon:i%2?'weather-snow':'weather-rain',rain:'100%'}))};
+  await page.route('http://wallboard.test/**',route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/api/dashboard')return route.fulfill({json:{...fixture,width:300,theme:'free',activities:[weather]}});
+    if(path==='/api/setup/status')return route.fulfill({json:{setup_required:false}});
+    return route.fulfill({path:join(root,'web',path==='/'?'index.html':path.slice(1))});
+  });
+  await page.goto('http://wallboard.test/?desktop=1');
+  await expect(page.locator('.wind-alert')).toHaveText('大风黄色预警');
+  expect(await page.locator('.weather-reminder-fixed').textContent()).toBe('暴雨橙色预警\n大风黄色预警\n降雨数据暂不可用\n预警更新失败');
+  const badges=page.locator('.forecast .rain');
+  await expect(badges).toHaveCount(6);
+  expect(await badges.evaluateAll(els=>els.every((el,i)=>!i||el.getBoundingClientRect().left-els[i-1].getBoundingClientRect().right>=6))).toBe(true);
 });

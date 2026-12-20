@@ -248,3 +248,39 @@ func TestDiagnosticsCountOnlyActualWeatherReads(t *testing.T) {
 		t.Fatal("unexpected requests")
 	}
 }
+
+func TestRainCountdownLocalProjection(t *testing.T) {
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	w := model.WeatherStatus{Components: &model.WeatherComponents{}}
+	w.Components.Rain = model.WeatherComponent{UpdatedAt: now, ExpiresAt: now.Add(30 * time.Minute)}
+	for i := 0; i < 12; i++ {
+		p := model.RainPoint{At: now.Add(time.Duration(i) * 5 * time.Minute), Kind: "rain"}
+		if i >= 5 && i <= 7 {
+			p.Amount = 0.1
+		}
+		w.RainPoints = append(w.RainPoints, p)
+	}
+	for minute, want := range map[int]string{2: "预计23分钟后开始下雨", 3: "预计22分钟后开始下雨", 25: "预计15分钟后雨停", 30: ""} {
+		if got := RainCountdown(w, now.Add(time.Duration(minute)*time.Minute)); got != want {
+			t.Fatalf("minute %d: %q", minute, got)
+		}
+	}
+	w.Components.Rain.ExpiresAt = now.Add(time.Hour)
+	if got := RainCountdown(w, now.Add(38*time.Minute)); got != "预计2分钟后雨停" {
+		t.Fatalf("end %s", got)
+	}
+	w.Components.Rain.Error = "offline"
+	if RainCountdown(w, now) != "" {
+		t.Fatal("failed source")
+	}
+	w.Components.Rain.Error = ""
+	w.RainPoints[5].Kind = "snow"
+	if RainCountdown(w, now) != "" {
+		t.Fatal("snow")
+	}
+	w.RainPoints[5].Kind = "rain"
+	w.RainPoints[6].Amount = 0
+	if RainCountdown(w, now) != "" {
+		t.Fatal("scattered rain")
+	}
+}

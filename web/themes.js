@@ -4,7 +4,7 @@ import {
   setWeatherReminders,
   stopWeatherReminders,
   METRIC_LABELS,
-} from './view.js?v=32';
+} from './view.js?v=34';
 
 const esc = (value) =>
   String(value ?? '').replace(
@@ -18,7 +18,6 @@ function artwork(item, big) {
   const night = item.lightPhase === 'night';
   if (!big) {
     if (item.icon === 'weather-overcast') return 'lightMiniOvercast';
-    if (item.icon === 'weather-storm') return 'lightMiniStorm';
     if (item.icon === 'weather-cloudy' && item.lightPhase) return night ? 'lightMiniNight' : 'lightMiniDay';
     return '';
   }
@@ -28,20 +27,28 @@ function artwork(item, big) {
     case 'weather-moon': return 'lightNight';
     case 'weather-cloudy': return !item.lightPhase ? '' : night ? 'lightCloudyNight' : 'lightCloudy';
     case 'weather-overcast': return night ? 'lightOvercastNight' : 'lightOvercast';
-    case 'weather-rain': return night ? 'lightRainNight' : 'lightRain';
-    case 'weather-storm': return 'lightStorm';
     default: return '';
   }
 }
 
+// The same 24-unit drawings are used in the header and both forecast strips.
+const colorIcons = new Set([
+  'weather-rain', 'weather-heavy-rain', 'weather-storm', 'weather-sleet',
+  'weather-snow', 'weather-heavy-snow', 'weather-hail', 'weather-freezing-rain',
+  'weather-fog', 'weather-haze', 'weather-dust', 'weather-hot', 'weather-cold',
+]);
+
 function weatherSymbol(item, big = false) {
+  if (colorIcons.has(item.icon)) {
+    const ref = item.icon.replace('weather-', 'wx-');
+    return `<svg class="${big ? 'cloud light' : 'wx'}" aria-hidden="true" viewBox="0 0 24 24"><use href="#${ref}"/></svg>`;
+  }
   const scene = artwork(item, big);
   if (scene) {
     return `<svg class="${big ? 'cloud light' : 'wx'}" aria-hidden="true" viewBox="${big ? '0 0 120 84' : '0 0 24 24'}"><use href="#${scene}"/></svg>`;
   }
   const special = {
     'weather-cloudy': 'smallCloud',
-    'weather-rain': 'smallRain',
     'weather-moon': 'smallMoon',
     'weather-sunny': 'smallSun',
   };
@@ -54,43 +61,26 @@ function weatherSymbol(item, big = false) {
 }
 
 const drop = '<svg class="probability-drop" aria-hidden="true" viewBox="0 0 10 14"><path fill="currentColor" d="M5 0C4 2 0 6 0 9a5 5 0 0 0 10 0C10 6 6 2 5 0Z"/></svg>';
-function chance({rain, nightRain}) {
+const snowMark = '<svg class="probability-flake" aria-hidden="true" viewBox="0 0 16 16"><path d="M8 1v14M2 4.5l12 7M2 11.5l12-7M6 2.3l2 1.8 2-1.8M6 13.7l2-1.8 2 1.8M2.3 7.1l2.6-1-.5-2.7m7.2 9.2-.5-2.7 2.6-1m-11.4 0 2.6 1-.5 2.7m7.2-9.2-.5 2.7 2.6 1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function chance({rain, nightRain, icon}) {
   const probability = nightRain || rain;
   if (!probability) return '';
+  const mark = icon === 'weather-snow' || icon === 'weather-heavy-snow' ? snowMark : drop;
   const label = nightRain ? '夜间降水概率' : '降水概率';
-  return `<span class="rain" role="img" aria-label="${label}${esc(probability)}">${nightRain ? '夜' : ''}${drop}${esc(probability)}</span>`;
+  return `<span class="rain${nightRain ? ' night-rain' : ''}" role="img" aria-label="${label}${esc(probability)}">${nightRain ? '夜' : ''}${mark}${esc(probability)}</span>`;
 }
 
 function hoursBlock(input, isB) {
   if (!input?.length) return '';
   const hours = [...input].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  const stamps = hours.map((h) => Date.parse(h.at)),
-    temps = hours.map((h) => parseFloat(h.temperature));
-  const first = stamps[0],
-    span = stamps.at(-1) - first,
-    low = Math.min(...temps);
-  const count = hours.length;
-  // Keep neighbouring labels readable when the six chosen timestamps are uneven.
-  let xs = stamps.map((t) => (span ? 21 + (284 * (t - first)) / span : 163));
-  if (xs.some((x, i) => i && x - xs[i - 1] < 42)) xs = hours.map((_, i) => 21 + (284 * i) / (count - 1));
-  const pts = temps.map((v, i) => [xs[i], 94 - (24 * (v - low)) / Math.max(2, Math.max(...temps) - low)]);
-  let plot = '';
-  if (isB) {
-    let line = 'M' + pts[0].join(' ');
-    for (let i = 1; i < count; i++) {
-      const [x, y] = pts[i - 1],
-        [x2, y2] = pts[i],
-        m = (x + x2) / 2;
-      line += ' C' + m + ' ' + y + ' ' + m + ' ' + y2 + ' ' + x2 + ' ' + y2;
-    }
-    plot = `<svg class="trend" viewBox="0 0 326 104" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="skyTint" x2="0" y2="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 67) scale(1 37)"><stop stop-opacity=".25"/><stop offset="1" stop-opacity="0"/></linearGradient></defs><path fill="url(#skyTint)" d="${line}L${xs.at(-1)} 104H${xs[0]}Z"/><path fill="none" stroke="var(--sky)" stroke-width="1.9" d="${line}"/>${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#101729" stroke="var(--sky)" stroke-width="1.65"/>`).join('')}</svg>`;
-  }
+  const wide = isB && hours.some(h => h.temperature.length > 4);
+  const dense = isB && hours.some((h, i) => h.rain && hours[i + 1]?.rain && hours[i + 2]?.rain);
   return (
-    `<div class="${isB ? 'forecast' : 'hrs'}">${plot}` +
+    `<div class="${isB ? 'forecast' : 'hrs'}${wide ? ' wide-hours' : ''}${dense ? ' dense-rain' : ''}">` +
     hours
       .map(
-        (h, i) =>
-          `<div class="slot" aria-label="${esc(h.label)}，${esc(h.condition)}，${esc(h.temperature)}${h.rain ? '，降水概率' + esc(h.rain) : ''}" data-vars="--x:${xs[i] / 3.26}%;--y:${pts[i][1] - 24}px"><small>${esc(h.label.replace(/^次日/, ''))}</small>${weatherSymbol(h)}<span class="temp">${esc(h.temperature)}</span>${chance(h)}</div>`,
+        (h) =>
+          `<div class="slot" aria-label="${esc(h.label)}，${esc(h.condition)}，${esc(h.temperature)}${h.rain ? '，降水概率' + esc(h.rain) : ''}"><small>${esc(h.label.replace(/^次日/, ''))}</small>${weatherSymbol(h)}<span class="temp">${esc(h.temperature)}</span>${chance(h)}</div>`,
       )
       .join('') +
     '</div>'
@@ -98,11 +88,14 @@ function hoursBlock(input, isB) {
 }
 function daysBlock(w, isB) {
   if (!w.forecastDays?.length) return '';
-  const ranges = weatherTemperatureRanges(w.forecastDays, w.value);
-  const wide = isB && w.forecastDays.some(d => d.low.length + d.high.length > 8 || d.high.endsWith('°F'));
+  // The compact desktop scale must only span the days on screen.
+  const days = isB ? w.forecastDays.slice(0, 5) : w.forecastDays;
+  const ranges = weatherTemperatureRanges(days, w.value);
+  const signed = isB && days.some(d => d.low.length >= 4 || d.high.length >= 4);
+  const wide = isB && days.some(d => d.low.length + d.high.length > 8 || d.high.endsWith('°F'));
   return (
-    `<div class="week tile${wide ? ' wide-ranges' : ''}">` +
-    w.forecastDays
+    `<div class="week tile${wide ? ' wide-ranges' : signed ? ' signed-ranges' : ''}">` +
+    days
       .map((d, i) => {
         const r = ranges[i];
         const style = r
@@ -114,6 +107,29 @@ function daysBlock(w, isB) {
     '</div>'
   );
 }
+// Format the narrow desktop header only. Keep the alert colours and the
+// existing pinned/rotating groups, including older single-detail responses.
+function desktopReminders(weather) {
+  if (!/风[^\n·]*预警|暂不可用|更新失败/.test(weather.detail)) return weather;
+  function format(text, parts) {
+    const detailParts = [];
+    const source = parts || [{text}];
+    for (const [i, part] of source.entries()) {
+      const lines = part.text === ' · ' && /^[^·\n]*(?:暂不可用|更新失败)/.test(source[i + 1]?.text)
+        ? '\n' : part.text.replace(/ · (?=[^·\n]*(?:暂不可用|更新失败))/g, '\n');
+      for (const piece of lines.split(/(\n)/)) {
+        if (piece) detailParts.push({...part, text: piece, wind: /风[^·\n]*预警/.test(piece)});
+      }
+    }
+    return detailParts;
+  }
+  if (weather.weatherReminders) {
+    return {...weather, weatherReminders: weather.weatherReminders.map(m =>
+      ({...m, detailParts: format(m.text, m.detailParts)}))};
+  }
+  return {...weather, detailParts: format(weather.detail, weather.detailParts)};
+}
+
 function weatherBlock(w, isB) {
   if (!w) return '';
   const match = w.value.match(/^(-?\d+(?:\.\d+)?)°(F?)\s*(?:·\s*)?(.*)$/);
@@ -133,9 +149,8 @@ function processorDial(load, tone, bind) {
   return `<div class="processor-dial"${valid ? '' : ' data-tone="bad"'}>
     <svg viewBox="0 0 88 88" fill="none" aria-hidden="true">
       <g transform="rotate(126 44 44)">
-        <circle cx="44" cy="44" r="40" pathLength="125" stroke="#c7defb42" stroke-width="4" stroke-dasharray="100 125"/>
-        <circle cx="44" cy="44" r="40" pathLength="125" stroke="url(#load-spectrum)" stroke-width="4" ${bind(arc + ' 125')}/>
-        <circle cx="44" cy="44" r="34" pathLength="125" stroke="#cde7ff99" stroke-width="3" stroke-dasharray=".45 2.05" clip-path="url(#dial-scale)"/>
+        <circle cx="44" cy="44" r="40" pathLength="125" stroke="var(--line)" stroke-width="5" stroke-linecap="round" stroke-dasharray="100 125"/>
+        <circle cx="44" cy="44" r="40" pathLength="125" stroke="var(--mint)" stroke-width="5" stroke-linecap="round" ${bind(arc + ' 125')}/>
       </g>
     </svg>
     <strong ${bind(load)}></strong><small>CPU</small>
@@ -144,7 +159,7 @@ function processorDial(load, tone, bind) {
 
 function hardwareBlock(cpu, temperature, disk, bind) {
   function reading(icon, label, value, tone) {
-    return `<div class="thermal"><small>${glyph(icon)}${label}</small><strong data-tone="${tone}" ${bind(value)}></strong></div>`;
+    return `<div class="thermal"><small title="${label}温度"><svg class="device" aria-hidden="true" viewBox="0 0 24 24"><use href="#device-${icon}"/></svg>${icon === 'disk' ? '硬盘' : label}</small><strong data-tone="${tone}" ${bind(value)}></strong></div>`;
   }
   const [load, heat] = cpu?.value.split(/\s*·\s*/) ?? [];
   const temp = temperature?.value ?? heat;
@@ -163,6 +178,36 @@ function fanBlock(fan, bind) {
     ? `<progress aria-hidden="true" max="100" ${bind(percent[1])}></progress>` : '';
   return `<div class="extra fan-row" data-tone="${fan.tone}">
     <span>${glyph('fan')}${esc(fan.title || '风扇')}</span>${scale}<span ${bind(fan.value)}></span>
+  </div>`;
+}
+
+function playTime(ms) {
+  const seconds = Math.floor(ms / 1000);
+  const pad = n => String(n).padStart(2, '0');
+  const hours = Math.floor(seconds / 3600);
+  return (hours ? hours + ':' + pad(Math.floor(seconds / 60) % 60) : Math.floor(seconds / 60)) + ':' + pad(seconds % 60);
+}
+
+function plexCard(p, bind) {
+  const music = p.kind === 'music';
+  const state = p.paused ? '暂停' : '播放';
+  const subtitle = [p.creator, p.device].filter(Boolean).join(' · ') || 'Plex';
+  const progress = p.duration ? `<div class="play-line">
+    <progress aria-label="播放进度" max="${p.duration}" ${bind(p.position)}></progress>
+    <span ${bind(playTime(p.position) + ' / ' + playTime(p.duration))}></span>
+  </div>` : '';
+  const glyph = music
+    ? '<path d="M9 16.5V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17" rx="3" ry="2.5"/><ellipse cx="18" cy="15" rx="3" ry="2.5"/>'
+    : '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 9 5 3-5 3Z"/>';
+  const cover = p.cover ? `<img src="/api/plex/cover/${p.cover}" alt="" decoding="async">` : '';
+  return `<div class="plex-card ${p.kind}" role="group" aria-label="Plex · ${state}">
+    <div class="sleeve" aria-hidden="true"><svg viewBox="0 0 24 24">${glyph}</svg>${cover}</div>
+    <div class="play-info">
+      ${music ? '' : '<small class="cinema">PLEX · 影视</small>'}
+      <div class="play-title"><svg aria-hidden="true" viewBox="0 0 12 12"><path d="${p.paused ? 'M2 1h3v10H2zm5 0h3v10H7z' : 'M2 1v10l9-5z'}"/></svg><b title="${esc(p.title)}" ${bind(p.title)}></b></div>
+      <small class="play-sub" title="${esc(subtitle)}" ${bind(subtitle)}></small>
+      ${progress}
+    </div>
   </div>`;
 }
 
@@ -193,6 +238,7 @@ function systemBlock(data, isB, bind) {
   const extra = data.activities
     .filter((a) => a.id !== 'weather' && a.id !== 'fan')
     .map((a) => {
+      if (isB && a.playback) return plexCard(a.playback, bind);
       const progress = a.progress
         .map((p) => `<progress max="100" ${bind(p)}></progress>`)
         .join('');
@@ -236,6 +282,9 @@ export function createThemeRenderer(panel) {
   const content = panel.querySelector('.theme-content');
   const section = content.querySelector('section');
   const status = content.querySelector('.status');
+  section.addEventListener('error', event => {
+    if (event.target.matches?.('.sleeve img')) event.target.hidden = true;
+  }, true);
   const reminder = document.createElement('div');
   reminder.className = 'reminders';
   let previousWeather = '', previousCPU = '', previousNAS = '';
@@ -282,7 +331,7 @@ export function createThemeRenderer(panel) {
         section.innerHTML = weatherBlock(weather, isB) + cpu + (weather ? daysBlock(weather, isB) : '') + nas;
         if (weather) {
           section.querySelector('[data-reminder]').replaceWith(reminder);
-          setWeatherReminders(reminder, weather);
+          setWeatherReminders(reminder, isB ? desktopReminders(weather) : weather);
           reminder.hidden = !weather.detail;
         } else stopWeatherReminders(reminder);
       } else {

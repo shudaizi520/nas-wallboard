@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-var patchName = regexp.MustCompile(`^wallboard-(sixdays|dial)-[a-f0-9]{12}$`)
+var patchName = regexp.MustCompile(`^wallboard-(sixdays|dial|glass)-[a-f0-9]{12}$`)
 
 // Upgrade builds an offline proposal from TrueNAS app.config JSON. All
 // deployment decisions, backups and lifecycle operations stay with the caller.

@@ -60,6 +60,7 @@ internal sealed partial class DesktopForm
             return;
         }
         if (!power.Set(reason, active)) return;
+        ScheduleWallpaper();
         if (power.Paused) dragTimer.Stop();
         else if (!settings.Locked) dragTimer.Start();
         UpdateRecoveryTimer();

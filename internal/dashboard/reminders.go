@@ -9,7 +9,7 @@ func initializeWeatherReminders(activity *Activity) {
 		return
 	}
 	pinned := activity.Value == "不可用" || activity.DetailParts != nil
-	for _, urgent := range []string{"预警", "暂不可用", "更新失败", "强风", "阵风", "可能有雨"} {
+	for _, urgent := range []string{"预警", "暂不可用", "更新失败", "强风", "阵风", "可能有雨", "分钟后开始", "分钟后雨停"} {
 		pinned = pinned || strings.Contains(activity.Detail, urgent)
 	}
 	messages := WeatherReminderList{{Text: activity.Detail, Pinned: pinned, DetailParts: activity.DetailParts}}

@@ -1,6 +1,6 @@
 import { createPoller } from './poller.js';
-import { renderDashboard, renderFetchError } from './view.js?v=32';
-import { createThemeRenderer } from './themes.js?v=7';
+import { renderDashboard, renderFetchError } from './view.js?v=34';
+import { createThemeRenderer } from './themes.js?v=13';
 import {clientVersionFromSearch, clientVersionStatus, normalizeReleaseVersion} from './versions.js';
 
 const root = document;

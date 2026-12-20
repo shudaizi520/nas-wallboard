@@ -53,7 +53,7 @@ func TestClientVersionSurvivesAuthenticationRedirectOnlyAsValidatedDisplayMetada
 
 func TestDashboardBundleChangesOnlyWithWebContent(t *testing.T) {
 	assets := fstest.MapFS{}
-	for _, name := range []string{"index.html", "app.js", "themes.js", "view.js", "desktop.js", "versions.js", "poller.js", "styles.css", "themes.css"} {
+	for _, name := range []string{"index.html", "app.js", "themes.js", "view.js", "desktop.js", "glass.js", "versions.js", "poller.js", "styles.css", "themes.css", "fonts/InterUI.woff2", "fonts/NotoUI.woff2"} {
 		assets[name] = &fstest.MapFile{Data: []byte(name)}
 	}
 	first := dashboardBuild(assets)

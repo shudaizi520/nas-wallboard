@@ -102,6 +102,7 @@ func New(dependencies Dependencies) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/status", s.status)
 	mux.HandleFunc("/api/dashboard", s.dashboard)
+	mux.HandleFunc("/api/plex/cover/", s.plexCover)
 	mux.HandleFunc("/api/setup/status", s.setupStatus)
 	mux.HandleFunc("/api/setup/probe", s.setupProbeHandler)
 	mux.HandleFunc("/api/setup/complete", s.setupComplete)
@@ -341,6 +342,9 @@ func (s *server) serveAsset(w http.ResponseWriter, request *http.Request, name s
 		return
 	}
 	contentType := mime.TypeByExtension(path.Ext(name))
+	if path.Ext(name) == ".woff2" {
+		contentType = "font/woff2"
+	}
 	if contentType != "" {
 		w.Header().Set("Content-Type", contentType)
 	}
@@ -384,7 +388,7 @@ func dashboardBuild(assets fs.FS) string {
 		return ""
 	}
 	h := sha256.New()
-	for _, name := range []string{"index.html", "app.js", "themes.js", "view.js", "desktop.js", "versions.js", "poller.js", "styles.css", "themes.css"} {
+	for _, name := range []string{"index.html", "app.js", "themes.js", "view.js", "desktop.js", "glass.js", "versions.js", "poller.js", "styles.css", "themes.css", "fonts/InterUI.woff2", "fonts/NotoUI.woff2"} {
 		data, err := fs.ReadFile(assets, name)
 		if err != nil {
 			return ""
@@ -393,4 +397,34 @@ func dashboardBuild(assets fs.FS) string {
 		h.Write(data)
 	}
 	return hex.EncodeToString(h.Sum(nil)[:12])
+}
+
+// Only the thumbnails of visible Plex sessions are served. This endpoint
+// never contacts Plex and cannot be used to browse the media library.
+func (s *server) plexCover(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	id := strings.TrimPrefix(r.URL.Path, "/api/plex/cover/")
+	if len(id) == 64 {
+		snapshot := s.store.Snapshot()
+		for _, a := range s.builder.Build(snapshot, time.Now()).Activities {
+			if a.Playback == nil || a.Playback.Cover != id {
+				continue
+			}
+			for _, session := range snapshot.Plex.Data.Sessions {
+				if session.CoverID == id && session.CoverJPEG != "" {
+					w.Header().Set("Content-Type", "image/jpeg")
+					w.Header().Set("Cache-Control", "private, max-age=300")
+					w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+					if r.Method == http.MethodGet {
+						io.WriteString(w, session.CoverJPEG)
+					}
+					return
+				}
+			}
+		}
+	}
+	http.NotFound(w, r)
 }

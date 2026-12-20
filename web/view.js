@@ -129,6 +129,17 @@ export function weatherForecastDetail(day) {
   return detail + (missing.length ? ` · 预报${missing.join('/')}` : '');
 }
 
+function plexPlayback(p) {
+  if (!p || !['music', 'video'].includes(p.kind) || !text(p.title)) return;
+  const duration = Number.isSafeInteger(p.duration) && p.duration > 0 ? p.duration : 0;
+  return {
+    kind: p.kind, title: text(p.title), creator: text(p.creator), device: text(p.device),
+    cover: /^[a-f0-9]{64}$/.test(text(p.cover)) ? p.cover : '',
+    paused: p.paused === true, duration,
+    position: Number.isSafeInteger(p.position) ? Math.max(0, Math.min(duration, p.position)) : 0,
+  };
+}
+
 export function normalizeDashboard(raw = {}, {combineCPU = true} = {}) {
   const width = Number.isInteger(raw.width) && raw.width >= 300 && raw.width <= 720 ? raw.width : 360;
   const metrics = Array.isArray(raw.metrics) ? raw.metrics.map((metric, index) => ({
@@ -146,6 +157,7 @@ export function normalizeDashboard(raw = {}, {combineCPU = true} = {}) {
     return {
       id,
       icon: icon(activity?.icon),
+      ...(/^plex(:[0-9]+)?$/.test(id) && activity?.playback ? {playback: plexPlayback(activity.playback)} : {}),
       title: text(activity?.title),
       value: text(activity?.value),
       detail: download ? '' : text(activity?.detail),
@@ -195,6 +207,7 @@ function setActivityDetail(node, activity) {
       const span = node.ownerDocument.createElement('span');
       span.textContent = part.text;
       if (part.color) span.dataset.warningColor = part.color;
+      if (part.wind) span.classList.add('wind-alert');
       fragment.append(span);
     }
     node.replaceChildren(fragment);

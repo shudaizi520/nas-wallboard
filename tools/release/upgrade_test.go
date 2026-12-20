@@ -23,3 +23,9 @@ func TestUpgradeKeepsSettingsAndRejectsUnknownMounts(t *testing.T) {
 		}
 	}
 }
+
+func TestGlassPatchName(t *testing.T) {
+	if !patchName.MatchString("wallboard-glass-123456789abc") || patchName.MatchString("wallboard-glass-latest") {
+		t.Fatal("only content-addressed glass patches should be recognized")
+	}
+}
