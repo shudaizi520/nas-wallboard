@@ -469,7 +469,7 @@ html:has([data-glass='light']) #sunFill stop:last-child { stop-color: #ff870a; }
 .theme-content.free .slot { gap: 5px; min-width: 36px; }
 .theme-content.free .slot small {
   color: var(--sub);
-  font-weight: 440;
+  font-weight: 400;
   line-height: 15px;
   white-space: nowrap;
 }
@@ -512,7 +512,7 @@ html:has([data-glass='light']) #sunFill stop:last-child { stop-color: #ff870a; }
 }
 .theme-content.free .day small:first-child {
   font-size: 13px;
-  font-weight: 450;
+  font-weight: 400;
   color: var(--white);
   white-space: nowrap;
 }
@@ -530,7 +530,7 @@ html:has([data-glass='light']) #sunFill stop:last-child { stop-color: #ff870a; }
 .theme-content.free .day .night-rain { font-weight: 550; }
 .theme-content.free .day .temps { display: contents; font-size: 13px; }
 .theme-content.free .temps span { grid-column: 4; text-align: right; color: var(--sub); font-weight: 430; }
-.theme-content.free .temps strong { grid-column: 6; text-align: right; font-size: 14px; font-weight: 530; }
+.theme-content.free .temps strong { grid-column: 6; text-align: right; font-size: 14px; font-weight: 500; }
 .theme-content.free .wide-ranges .temps strong { font-size: 13px; }
 .theme-content.free .week .temps i {
   grid-column: 5;
@@ -630,7 +630,7 @@ html:has([data-glass='light']) #sunFill stop:last-child { stop-color: #ff870a; }
   gap: 4px;
   align-items: center;
   justify-content: center;
-  font-weight: 460;
+  font-weight: 400;
   line-height: 15px;
 }
 .theme-content.free .thermal .device {
@@ -668,6 +668,7 @@ html:has([data-glass='light']) #sunFill stop:last-child { stop-color: #ff870a; }
   content: '实时网速';
   color: var(--sub);
   font-size: 12px;
+  font-weight: 400;
   order: 1;
 }
 .theme-content.free .flow span + span {
