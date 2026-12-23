@@ -1,4 +1,4 @@
-import {desktopGlass} from './glass.js?v=5';
+import {desktopGlass} from './glass.js?v=6';
 import {normalizeReleaseVersion} from './versions.js';
 
 const MIN_WIDTH = 200;
@@ -70,7 +70,7 @@ export function startDesktopMode({window, document, ResizeObserver}) {
     else { reportSize(); glass.sync(); }
   };
   const hostMessage = (event) => {
-    if (event.data?.type === "wallpaper") { glass.receive(event.data.colors, event.data.detail); return; }
+    if (event.data?.type === "wallpaper") { glass.receive(event.data.colors, event.data.detail, event.data.fineDetail); return; }
     if (event.data?.type !== 'movable') return;
     document.documentElement.classList.toggle('desktop-movable', event.data.enabled === true);
   };

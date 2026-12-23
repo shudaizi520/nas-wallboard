@@ -23,35 +23,39 @@ function texture(colors, columns) {
     if (i >= columns) compare(colors[i], colors[i - columns]);
     if (i % columns) compare(colors[i], colors[i - 1]);
   }
-  const t = clamp((delta / pairs - (columns === 40 ? 3 : 7)) / 30, 0, 1);
+  const t = clamp((delta / pairs - (columns >= 40 ? 3 : 7)) / 30, 0, 1);
   return t * t * (3 - 2 * t);
 }
 
-export function glassPalette(colors, previous, detail) {
+export function glassPalette(colors, previous, detail, fineDetail) {
   if (!validGrid(colors, 180)) return null;
   const mean = colors.reduce((sum, c) =>
     sum + .2126 * (c >> 16) + .7152 * ((c >> 8) & 255) + .0722 * (c & 255), 0) / colors.length;
   const light = mean >= (previous === 'light' ? 135 : previous === 'dark' ? 156 : 145);
+  const high = validGrid(fineDetail, 46080);
   const fine = validGrid(detail, 2880);
+  const samples = high ? fineDetail : fine ? detail : colors;
+  const columns = high ? 160 : fine ? 40 : 10;
   return {
     mode: light ? 'light' : 'dark',
-    complexity: texture(fine ? detail : colors, fine ? 40 : 10),
-    colors: fine ? detail : colors,
-    columns: fine ? 40 : 10,
-    rows: fine ? 72 : 18,
+    complexity: texture(samples, columns),
+    colors: samples,
+    columns,
+    rows: high ? 288 : fine ? 72 : 18,
   };
 }
 
 // Compress transmission only where small text needs extra contrast. This
 // operates on the blurred field so a change in the tint has no visible seams.
-export function transmission(luminance, light) {
-  const limit = light ? (249 - luminance) / 64 : (luminance - 17) / 60;
-  return 1 / Math.sqrt(Math.sqrt((1 / .84) ** 4 + limit ** 4));
+export function transmission(luminance, light, high = false) {
+  const limit = light ? (249 - luminance) / (high ? 78 : 64) : (luminance - 17) / (high ? 82 : 60);
+  return 1 / Math.sqrt(Math.sqrt((1 / (high ? .99 : .84)) ** 4 + limit ** 4));
 }
 
 function wallpaperField(palette, w, h, density) {
   const {columns, rows, colors, complexity} = palette;
-  const radius = columns === 40 ? 8 + complexity * 15 : 6 + complexity * 9;
+  const high = columns === 160;
+  const radius = high ? .75 + complexity * 2.75 : columns === 40 ? 8 + complexity * 15 : 6 + complexity * 9;
   const cellW = w / columns, cellH = h / rows;
   // Extend the perimeter by three blur radii. WebView has no desktop
   // pixels behind its transparent document for CSS blur to sample.
@@ -81,7 +85,7 @@ function wallpaperField(palette, w, h, density) {
   const ctx = buffer.getContext('2d', {alpha:false, willReadFrequently:true});
   if (!ctx) return null;
   const blur = radius => {
-    ctx.filter = 'blur(' + radius * density + 'px) saturate(130%)';
+    ctx.filter = 'blur(' + radius * density + 'px) saturate(' + (high ? 113 : 130) + '%)';
     ctx.drawImage(grid, -padX * cellW, -padY * cellH, grid.width * cellW, grid.height * cellH);
     return ctx.getImageData(0, 0, w, h);
   };
@@ -100,6 +104,7 @@ function paint(canvas, palette, width, height, density) {
   const {frame, edge} = field;
   const pixels = frame.data;
   const light = palette.mode === 'light';
+  const high = palette.columns === 160;
   const tint = light ? [247,250,255] : [9,17,33];
   const radius = 30;
   for (let y = 0; y < h; y++) {
@@ -113,7 +118,7 @@ function paint(canvas, palette, width, height, density) {
       const d = Math.max(0, radius - length);
       const luma = .2126 * pixels[i] + .7152 * pixels[i+1] + .0722 * pixels[i+2];
       // Keep the existing luminance guard on mixed light/dark wallpaper.
-      const pass = transmission(luma, light) * (1 - .23 * palette.complexity)
+      const pass = transmission(luma, light, high) * (1 - (high ? .04 : .23) * palette.complexity)
         + .075 * (1 - palette.complexity) * (light ? luma / 255 : 1 - luma / 255) ** 5;
       let j = i, shine = 0, shade = 0, detail = 0;
       if (d < 13) {
@@ -175,8 +180,8 @@ export function desktopGlass(panel) {
   }
   return {
     sync,
-    receive(colors, detail) {
-      palette = glassPalette(colors, palette?.mode, detail);
+    receive(colors, detail, fineDetail) {
+      palette = glassPalette(colors, palette?.mode, detail, fineDetail);
       sync();
     },
   };

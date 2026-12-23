@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using NASWallboard.Desktop.Core;
 
@@ -28,7 +29,8 @@ internal sealed class WallpaperSampler
     private sealed record Source(string Path, long Modified, ScreenRect Area, WallpaperPosition Position, int Background);
     private Source? cached;
     private ScreenRect destination;
-    private Color[,]? thumbnail;
+    private int[]? thumbnail;
+    private int thumbnailWidth, thumbnailHeight;
 
     private static Source Identify(ScreenRect monitor, ScreenRect desktop)
     {
@@ -58,14 +60,18 @@ internal sealed class WallpaperSampler
 
     private void Load(Source source)
     {
-        Color[,]? next = null;
+        int[]? next = null;
+        int nextWidth = 0, nextHeight = 0;
         if (source.Path.Length > 0)
         {
             using var stream = new FileStream(source.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var image = Image.FromStream(stream);
             if ((long)image.Width * image.Height > 100_000_000) throw new IOException("Wallpaper too large");
             destination = WallpaperLayout.Destination(source.Area, image.Width, image.Height, source.Position);
-            using var small = new Bitmap(Math.Clamp(destination.Width / 8, 1, 640), Math.Clamp(destination.Height / 8, 1, 640));
+            var reduction = Math.Max(2d, Math.Max(destination.Width, destination.Height) / 2048d);
+            nextWidth = Math.Max(1, (int)Math.Round(destination.Width / reduction));
+            nextHeight = Math.Max(1, (int)Math.Round(destination.Height / reduction));
+            using var small = new Bitmap(nextWidth, nextHeight, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(small))
             {
                 g.Clear(ColorTranslator.FromWin32(source.Background));
@@ -73,11 +79,18 @@ internal sealed class WallpaperSampler
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 g.DrawImage(image, 0, 0, small.Width, small.Height);
             }
-            next = new Color[small.Width, small.Height];
-            for (int y = 0; y < small.Height; y++)
-                for (int x = 0; x < small.Width; x++) next[x, y] = small.GetPixel(x, y);
+            next = new int[nextWidth * nextHeight];
+            var pixels = small.LockBits(new Rectangle(0, 0, nextWidth, nextHeight), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try
+            {
+                for (int y = 0; y < nextHeight; y++)
+                    Marshal.Copy(IntPtr.Add(pixels.Scan0, y * pixels.Stride), next, y * nextWidth, nextWidth);
+            }
+            finally { small.UnlockBits(pixels); }
         }
         thumbnail = next;
+        thumbnailWidth = nextWidth;
+        thumbnailHeight = nextHeight;
         cached = source;
     }
 
@@ -87,14 +100,14 @@ internal sealed class WallpaperSampler
         var source = Identify(monitor, desktop);
         if (invalidate || source != cached) Load(source);
         var paper = thumbnail;
-        var solid = ColorTranslator.FromWin32(source.Background);
+        int solid = ColorTranslator.FromWin32(source.Background).ToArgb();
         bool tile = source.Position == WallpaperPosition.Tile;
         return WallpaperSamples.Read(window, (px, py) =>
         {
-            if (paper is null) return solid.ToArgb();
-            int x = WallpaperLayout.Sample(px, destination.X, destination.Width, paper.GetLength(0), tile);
-            int y = WallpaperLayout.Sample(py, destination.Y, destination.Height, paper.GetLength(1), tile);
-            return (x >= 0 && y >= 0 ? paper[x, y] : solid).ToArgb();
+            if (paper is null) return solid;
+            int x = WallpaperLayout.Sample(px, destination.X, destination.Width, thumbnailWidth, tile);
+            int y = WallpaperLayout.Sample(py, destination.Y, destination.Height, thumbnailHeight, tile);
+            return x >= 0 && y >= 0 ? paper[y * thumbnailWidth + x] : solid;
         });
     }
 }

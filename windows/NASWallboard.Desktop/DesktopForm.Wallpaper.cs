@@ -63,7 +63,7 @@ internal sealed partial class DesktopForm
             catch (Exception) { samples = null; } // Keep the readable fallback, never log local image paths.
             if (closing || power.Paused || generation != wallpaperGeneration || showingFallback || !browserReady ||
                 !BrowserMessage.IsCurrentDashboardSource(browser.CoreWebView2.Source, currentDashboardUri)) return;
-            var message = JsonSerializer.Serialize(new { type = "wallpaper", colors = samples?.Colors, detail = samples?.Detail });
+            var message = JsonSerializer.Serialize(new { type = "wallpaper", colors = samples?.Colors, detail = samples?.Detail, fineDetail = samples?.FineDetail });
             if (message == sentColors) return;
             browser.CoreWebView2.PostWebMessageAsJson(message);
             sentColors = message;

@@ -39,8 +39,12 @@ public sealed class WallpaperLayoutTests
             int column = (x + 400) / 10, row = (y - 20) / 10;
             return unchecked((int)0xff000000) | (column << 16) | (row << 8) | 0x83;
         });
-        Assert.AreEqual(2880, calls);
+        Assert.AreEqual(46080, calls);
         Assert.AreEqual(2880, grid.Detail.Length);
+        Assert.AreEqual(46080, grid.FineDetail.Length);
+        Assert.AreEqual(0x000083, grid.FineDetail[0]);
+        Assert.AreEqual(0x270083, grid.FineDetail[159]);
+        Assert.AreEqual(0x274783, grid.FineDetail[^1]);
         Assert.AreEqual(180, grid.Colors.Length);
         Assert.AreEqual(0x000083, grid.Detail[0]);
         Assert.AreEqual(0x270083, grid.Detail[39]);

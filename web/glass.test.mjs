@@ -47,3 +47,23 @@ test('glass responds to texture independently of the average colour', () => {
   assert.equal(smooth.complexity,0);
   assert.equal(busy.complexity,1);
 });
+
+test('high resolution glass is optional and keeps legacy wallpaper messages working', () => {
+  const colors = Array(180).fill(0x111111);
+  const detail = Array(2880).fill(0x222222);
+  const fineDetail = Array(46080).fill(0x333333);
+  const high = glassPalette(colors, null, detail, fineDetail);
+  assert.equal(high.columns, 160);
+  assert.equal(high.rows, 288);
+  assert.equal(high.mode, 'dark');
+  assert.equal(high.colors, fineDetail);
+  assert.deepEqual(glassPalette(colors, null, detail, fineDetail.slice(1)), glassPalette(colors, null, detail));
+  for (const light of [true, false]) {
+    for (let y = 0; y <= 255; y++) {
+      const pass = transmission(y, light, true);
+      const result = y * pass + (light ? 249 : 17) * (1 - pass);
+      assert.ok(pass > 0 && pass <= .991);
+      assert.ok(light ? result >= 171 : result <= 99);
+    }
+  }
+});
